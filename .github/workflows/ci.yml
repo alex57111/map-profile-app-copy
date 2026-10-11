@@ -27,5 +27,5 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: 2.9.6
-      - run: deno check supabase/functions/telegram-auth/index.ts
-      - run: deno test --no-check supabase/functions/telegram-auth/verify_test.ts
+      - run: deno check --node-modules-dir=none supabase/functions/telegram-auth/index.ts
+      - run: deno test --no-check --node-modules-dir=none supabase/functions/telegram-auth/verify_test.ts
