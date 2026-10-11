@@ -4,6 +4,7 @@ import type { CSSProperties } from "react"
 import L from "leaflet"
 import { LeafletMap, RecenterButton, MAP_MIN_ZOOM, MAP_MAX_ZOOM, clampZoom } from "../components/map/LeafletMap"
 import { AddEventSheet } from "../components/map/AddEventSheet"
+import { snapToRoad } from "../lib/roadSnap"
 import { EventDetailSheet } from "../components/map/EventDetailSheet"
 import { EventAheadAlert } from "../components/map/EventAheadAlert"
 import { MapHUD, AddEventFAB, ZoomControls } from "../components/map/MapHUD"
@@ -257,8 +258,11 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
     options?: { description?: string; heading?: number; endLat?: number; endLng?: number; zoneLimitKmh?: number }
   ) => {
     try {
+      // Привязка к дороге (≤40 м, таймаут 2.5 с); при неудаче — точка как есть.
+      const snapped = await snapToRoad(coords)
+      const at = snapped ?? coords
       await createEvent({
-        type, lat: coords.lat, lng: coords.lng,
+        type, lat: at.lat, lng: at.lng,
         description: options?.description,
         heading: options?.heading,
         endLat: options?.endLat,
