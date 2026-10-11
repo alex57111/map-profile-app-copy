@@ -1,0 +1,31 @@
+name: CI
+
+# Проверка на каждый push в main и на PR: типы, сборка, тесты Edge Function.
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # npm run build = vite build, типы НЕ проверяет — поэтому tsc отдельным шагом.
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/telegram-auth/index.ts
+      - run: deno test --no-check supabase/functions/telegram-auth/verify_test.ts
