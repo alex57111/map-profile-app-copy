@@ -51,6 +51,10 @@ Deno.test('city = сельское поселение + village → посёло
 Deno.test('только административная единица → сокращённо, без «г.»', () => {
   assertEquals(shortAddress({ address: { city: 'Знаменское сельское поселение', road: 'Школьная улица' } }), 'Знаменское с/п, Школьная ул.')
 })
-Deno.test('town → г.', () => {
+Deno.test('town без района → г.', () => {
   assertEquals(shortAddress({ address: { town: 'Мценск', road: 'улица Ленина', house_number: '1' } }), 'г. Мценск, ул. Ленина, д. 1')
+})
+Deno.test('Знаменка: town внутри района → без «г.», район в скобках', () => {
+  assertEquals(shortAddress({ address: { town: 'Знаменка', county: 'Орловский район', road: 'Автодорожная улица', house_number: '17' } }), 'Знаменка (Орловский р-н), Автодорожная ул., д. 17')
+  assertEquals(shortAddress({ address: { city: 'Знаменка', municipality: 'Орловский район', road: 'Автодорожная улица', house_number: '17' } }), 'Знаменка (Орловский р-н), Автодорожная ул., д. 17')
 })

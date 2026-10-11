@@ -18,15 +18,19 @@ const URBAN_OKRUG = /^городской округ\s+/i
 function settlementPart(a: Record<string, string>): string | null {
   const big = a.city ?? a.town
   const small = a.village ?? a.hamlet ?? a.isolated_dwelling
+  const area = a.municipality ?? a.county
+  const withArea = (name: string) => area ? `${name} (${abbr(String(area))})` : name
   if (big) {
     const v = String(big)
+    // «городской округ Орёл» — это город → «г. Орёл».
     if (URBAN_OKRUG.test(v)) return `г. ${v.replace(URBAN_OKRUG, '')}`
-    if (!ADMIN_UNIT.test(v)) return `г. ${v}`
+    if (!ADMIN_UNIT.test(v)) {
+      // Обычное имя внутри района (Знаменка, Орловский район) — это посёлок/село, а не город: «Знаменка (Орловский р-н)».
+      // Если района нет — самостоятельный город: «г. X».
+      return area ? withArea(v) : `г. ${v}`
+    }
   }
-  if (small) {
-    const area = a.municipality ?? a.county
-    return area ? `${small} (${abbr(String(area))})` : String(small)
-  }
+  if (small) return withArea(String(small))
   return big ? abbr(String(big)) : null
 }
 
