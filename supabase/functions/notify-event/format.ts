@@ -33,11 +33,6 @@ const ABBR: Array<[RegExp, string]> = [
   [/(?<![а-яёa-z])площадь(?![а-яёa-z])/gi, 'пл.'], [/(?<![а-яёa-z])набережная(?![а-яёa-z])/gi, 'наб.'], [/(?<![а-яёa-z])бульвар(?![а-яёa-z])/gi, 'бул.'],
   [/(?<![а-яёa-z])район(?![а-яёa-z])/gi, 'р-н'], [/(?<![а-яёa-z])проезд(?![а-яёa-z])/gi, 'пр-д'],
 ]
-const CITY_PREFIX = /^(городской округ|муниципальный округ|муниципальное образование|город)\s+/i
-export function cleanCity(c: string): string {
-  return c.replace(CITY_PREFIX, '').trim()
-}
-
 export function abbreviate(s: string): string {
   return ABBR.reduce((acc, [re, to]) => acc.replace(re, to), s)
 }
@@ -50,7 +45,7 @@ export function shortAddress(r: NominatimResult): string | null {
   const street = a.road ?? a.pedestrian ?? a.residential ?? a.highway ?? a.footway ?? a.path
   const district = a.city_district ?? a.suburb ?? a.borough ?? a.neighbourhood
   const parts: string[] = []
-  if (city) parts.push(a.city || a.town ? `г. ${cleanCity(String(city))}` : String(city))
+  if (city) parts.push(a.city || a.town ? `г. ${city}` : String(city))
   if (street) parts.push(abbreviate(String(street)))
   else if (district) parts.push(abbreviate(String(district)))
   if (a.house_number && (street || district)) parts.push(`д. ${a.house_number}`)
@@ -60,7 +55,7 @@ export function shortAddress(r: NominatimResult): string | null {
 /** Адрес, присланный телефоном автора: обрезаем и чистим, показываем только если сервер не смог сам. */
 export function sanitizeClientAddress(v: unknown): string | null {
   if (typeof v !== 'string') return null
-  const t = v.replace(/[\u0000-\u001f<>]/g, ' ').replace(/г\.\s*(городской округ|муниципальный округ)\s+/i, 'г. ').replace(/\s+/g, ' ').trim().slice(0, 100)
+  const t = v.replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
   return t.length >= 3 ? t : null
 }
 
