@@ -4,7 +4,7 @@
 таблица «## Версии» там же: версия → SHA). Этот файл держать ≤ 60 строк и обновлять с каждой версией.
 
 ## Стабильная точка
-`v2.38-stable` (ветка `release/v2.38`) — проверена Alex. Откат: `git checkout v2.38-stable`; БД/функции — `supabase/rollback/README.md`.
+ветка `release/v2.38` (коммит `c37a278`) — проверена Alex. Откат: `git checkout release/v2.38`; БД/функции — `supabase/rollback/README.md`.
 
 ## Где что
 - Репозиторий: `alex57111/map-profile-app-copy`, ветка `main` (оригинал `map-profile-app` не трогать).
