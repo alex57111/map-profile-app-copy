@@ -3,6 +3,9 @@
 Обновлено: 2026-10-11, версия v2.35. Подробный журнал — `AGENT_LOG.md` (архив, 1400+ строк;
 таблица «## Версии» там же: версия → SHA). Этот файл держать ≤ 60 строк и обновлять с каждой версией.
 
+## Стабильная точка
+`v2.38-stable` (ветка `release/v2.38`) — проверена Alex. Откат: `git checkout v2.38-stable`; БД/функции — `supabase/rollback/README.md`.
+
 ## Где что
 - Репозиторий: `alex57111/map-profile-app-copy`, ветка `main` (оригинал `map-profile-app` не трогать).
 - БД: Supabase `rozkposfqotsgkoqqabm` (map-profile-app-copychatGPT). Проект `hldazbtndfbnnfkdcjtz` — на паузе, не используется.
