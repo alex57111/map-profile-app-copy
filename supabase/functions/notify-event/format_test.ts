@@ -39,3 +39,18 @@ Deno.test('canDelete: граница 47 ч', () => {
   assertEquals(canDelete(new Date('2026-10-10T12:00:00Z'), now), true)
   assertEquals(canDelete(new Date('2026-10-09T10:00:00Z'), now), false)
 })
+Deno.test('город: «городской округ Орёл» → г. Орёл', () => {
+  assertEquals(shortAddress({ address: { city: 'городской округ Орёл', road: 'Речной переулок', house_number: '46' } }), 'г. Орёл, Речной пер., д. 46')
+})
+Deno.test('посёлок: без «г.», район в скобках', () => {
+  assertEquals(shortAddress({ address: { village: 'Знаменка', municipality: 'Орловский район', road: 'Центральная улица', house_number: '5' } }), 'Знаменка (Орловский р-н), Центральная ул., д. 5')
+})
+Deno.test('city = сельское поселение + village → посёлок, не город', () => {
+  assertEquals(shortAddress({ address: { city: 'Знаменское сельское поселение', village: 'Знаменка', road: 'Школьная улица' } }), 'Знаменка, Школьная ул.')
+})
+Deno.test('только административная единица → сокращённо, без «г.»', () => {
+  assertEquals(shortAddress({ address: { city: 'Знаменское сельское поселение', road: 'Школьная улица' } }), 'Знаменское с/п, Школьная ул.')
+})
+Deno.test('town → г.', () => {
+  assertEquals(shortAddress({ address: { town: 'Мценск', road: 'улица Ленина', house_number: '1' } }), 'г. Мценск, ул. Ленина, д. 1')
+})

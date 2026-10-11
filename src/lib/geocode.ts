@@ -4,18 +4,39 @@
 const ABBR: Array<[RegExp, string]> = [
   [/(?<![а-яёa-z])улица(?![а-яёa-z])/gi, 'ул.'], [/(?<![а-яёa-z])проспект(?![а-яёa-z])/gi, 'пр-т'], [/(?<![а-яёa-z])переулок(?![а-яёa-z])/gi, 'пер.'],
   [/(?<![а-яёa-z])площадь(?![а-яёa-z])/gi, 'пл.'], [/(?<![а-яёa-z])набережная(?![а-яёa-z])/gi, 'наб.'], [/(?<![а-яёa-z])бульвар(?![а-яёa-z])/gi, 'бул.'],
+  [/(?<![а-яёa-z])сельское поселение(?![а-яёa-z])/gi, 'с/п'], [/(?<![а-яёa-z])городское поселение(?![а-яёa-z])/gi, 'г/п'], [/(?<![а-яёa-z])муниципальный округ(?![а-яёa-z])/gi, 'м.о.'],
   [/(?<![а-яёa-z])район(?![а-яёa-z])/gi, 'р-н'], [/(?<![а-яёa-z])проезд(?![а-яёa-z])/gi, 'пр-д'],
 ]
 const abbr = (s: string) => ABBR.reduce((acc, [re, to]) => acc.replace(re, to), s)
 
 // deno/ts: тот же формат, что supabase/functions/notify-event/format.ts → shortAddress
+// Nominatim кладёт в `city` то город («городской округ Орёл»), то просто административную единицу
+// («Знаменское сельское поселение»). Различаем, чтобы посёлки и деревни не превращались в «г.».
+const ADMIN_UNIT = /(сельское поселение|городское поселение|муниципальный округ|муниципальный район|муниципальное образование|район)$/i
+const URBAN_OKRUG = /^городской округ\s+/i
+
+function settlementPart(a: Record<string, string>): string | null {
+  const big = a.city ?? a.town
+  const small = a.village ?? a.hamlet ?? a.isolated_dwelling
+  if (big) {
+    const v = String(big)
+    if (URBAN_OKRUG.test(v)) return `г. ${v.replace(URBAN_OKRUG, '')}`
+    if (!ADMIN_UNIT.test(v)) return `г. ${v}`
+  }
+  if (small) {
+    const area = a.municipality ?? a.county
+    return area ? `${small} (${abbr(String(area))})` : String(small)
+  }
+  return big ? abbr(String(big)) : null
+}
+
 export function formatAddress(a: Record<string, string> | undefined): string | null {
   if (!a) return null
-  const city = a.city ?? a.town ?? a.village
+  const city = settlementPart(a)
   const street = a.road ?? a.pedestrian ?? a.residential ?? a.highway ?? a.footway ?? a.path
   const district = a.city_district ?? a.suburb ?? a.borough ?? a.neighbourhood
   const parts: string[] = []
-  if (city) parts.push(a.city || a.town ? `г. ${city}` : city)
+  if (city) parts.push(city)
   if (street) parts.push(abbr(street))
   else if (district) parts.push(abbr(district))
   if (a.house_number && (street || district)) parts.push(`д. ${a.house_number}`)
