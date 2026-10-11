@@ -16,6 +16,8 @@ import { NavigationPanel } from "../components/map/NavigationPanel"
 import { CitySelectAlert } from "../components/map/CitySelectAlert"
 import { HomeScreenGate } from "../components/map/HomeScreenGate"
 import { LocationAccessBanner } from "../components/map/LocationAccessBanner"
+import { NoGpsHint } from "../components/map/NoGpsHint"
+import { fetchIpLocation } from "../lib/ipLocation"
 import { useIdleTimer } from "../hooks/useIdleTimer"
 import { COLORS, TAB_HEIGHT } from "../components/ui/tokens"
 import { useGPS } from "../hooks/useGPS"
@@ -196,6 +198,39 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
     void checkDeviation(gps.position.lat, gps.position.lng)
     void updateProgress(gps.position.lat, gps.position.lng)
   }, [gps.position?.lat, gps.position?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Заход 57: нет GPS и нет последней позиции → через 4 с приблизительный центр карты по IP
+  // (город), чтобы не открывалась Москва для всех. Только если пользователь карту не двигал
+  // и фикс GPS так и не пришёл. autoCenter возвращаем в true — иначе первый фикс GPS
+  // не центрировал бы карту (LeafletMap центрирует только при autoCenter).
+  const hadLastFix = useRef(loadLastFix() !== null)
+  const gpsPosRef = useRef(gps.position)
+  gpsPosRef.current = gps.position
+  const ipTriedRef = useRef(false)
+  useEffect(() => {
+    if (gateState !== 'granted' || hadLastFix.current || ipTriedRef.current) return
+    const id = setTimeout(async () => {
+      if (ipTriedRef.current || gpsPosRef.current) return
+      ipTriedRef.current = true
+      const c = await fetchIpLocation()
+      const map = mapRef.current
+      if (!c || !map || gpsPosRef.current) return
+      const cur = mapCenterRef.current
+      if (cur.lat !== startCenter.lat || cur.lng !== startCenter.lng) return // карту уже двигали
+      map.setView([c.lat, c.lng], 11, { animate: false })
+      setAutoCenter(true)
+    }, 4_000)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gateState])
+
+  // Подсказка «нажмите на карту» — когда GPS не определился (>8 с без позиции).
+  const [noGpsHint, setNoGpsHint] = useState(false)
+  useEffect(() => {
+    if (gateState !== 'granted' || gps.position) { setNoGpsHint(false); return }
+    const id = setTimeout(() => setNoGpsHint(true), 8_000)
+    return () => clearTimeout(id)
+  }, [gateState, gps.position])
 
   const handleMapClick = useCallback((lat: number, lng: number) => {
     if (selectedEvent || selecting) return
@@ -388,6 +423,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
       */}
 
       <LocationAccessBanner />
+      {noGpsHint && authStatus === 'authenticated' && !addSheetOpen && <NoGpsHint />}
 
       {homePromptOpen && <HomeScreenGate onAllow={handleHomeAllow} onDeny={handleHomeDeny} />}
 
