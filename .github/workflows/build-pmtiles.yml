@@ -1,0 +1,55 @@
+# Сборка собственных тайлов региона (по умолчанию — Орёл) из дневной сборки Protomaps и загрузка в Cloudflare R2.
+# Запуск вручную: Actions → build-pmtiles → Run workflow. Инструкция: docs/PMTILES.md
+name: build-pmtiles
+on:
+  workflow_dispatch:
+    inputs:
+      bbox:
+        description: 'minLon,minLat,maxLon,maxLat (по умолчанию — Орёл с окрестностями)'
+        default: '35.95,52.90,36.20,53.05'
+      maxzoom:
+        description: 'Максимальный зум данных (каждый уровень ≈ ×2 к размеру)'
+        default: '15'
+      object_name:
+        description: 'Имя файла в бакете'
+        default: 'oryol.pmtiles'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Установить pmtiles CLI (последний релиз go-pmtiles)
+        run: |
+          url=$(gh api repos/protomaps/go-pmtiles/releases/latest --jq '.assets[] | select(.name | test("Linux_x86_64.tar.gz$")) | .browser_download_url')
+          curl -sSL "$url" | tar xz pmtiles
+          ./pmtiles version
+      - name: Найти свежую дневную сборку Protomaps
+        id: src
+        run: |
+          for i in 1 2 3 4 5 6 7; do
+            d=$(date -u -d "-$i day" +%Y%m%d)
+            u="https://build.protomaps.com/$d.pmtiles"
+            if curl -sfI "$u" >/dev/null; then echo "url=$u" >> "$GITHUB_OUTPUT"; echo "Источник: $u"; exit 0; fi
+          done
+          echo "::error::Не найдена дневная сборка на build.protomaps.com за 7 дней — укажите актуальный адрес в docs/PMTILES.md"; exit 1
+      - name: Вырезать регион
+        run: ./pmtiles extract "${{ steps.src.outputs.url }}" out.pmtiles --bbox="${{ inputs.bbox }}" --maxzoom=${{ inputs.maxzoom }}
+      - name: Проверить файл
+        run: |
+          ./pmtiles show out.pmtiles
+          ls -lh out.pmtiles
+      - uses: actions/upload-artifact@v4
+        with: { name: pmtiles, path: out.pmtiles, retention-days: 14 }
+      - name: Загрузить в Cloudflare R2 (если заданы секреты)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "Секреты R2 не заданы — файл только в артефакте workflow."; exit 0
+          fi
+          aws s3 cp out.pmtiles "s3://$R2_BUCKET/${{ inputs.object_name }}" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --region auto

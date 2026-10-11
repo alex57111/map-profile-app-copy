@@ -13,6 +13,7 @@ import { useDraggable } from "../../hooks/useDraggable"
 import type { Route } from "../../hooks/useRoute"
 import type { OsmCamera } from "../../hooks/useOsmCameras"
 import { loadLastFix } from "../../lib/lastFix"
+import { loadPmtilesLayer } from "../../lib/pmtilesLayer"
 
 import iconUrl from "leaflet/dist/images/marker-icon.png"
 import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png"
@@ -155,9 +156,28 @@ export function LeafletMap({
     })
     // Единый хост без a/b/c — так требует политика тайлов OSM (заход 41); HTTP/2 и
     // кэш по Cache-Control обеспечивает сам браузер.
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: MAP_MAX_ZOOM, attribution: "© OpenStreetMap",
     }).addTo(map)
+    // Пилот собственных тайлов (Орёл): внутри покрытия файла — PMTiles, снаружи — OSM.
+    // Без VITE_PMTILES_URL или при любой ошибке загрузки поведение прежнее.
+    let pmAlive = true
+    void loadPmtilesLayer().then((pm) => {
+      if (!pm || !pmAlive) return
+      const area = L.latLngBounds(pm.bounds[0], pm.bounds[1])
+      const sync = () => {
+        const inside = area.contains(map.getCenter())
+        if (inside) {
+          if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer)
+          if (!map.hasLayer(pm.layer)) pm.layer.addTo(map)
+        } else {
+          if (map.hasLayer(pm.layer)) map.removeLayer(pm.layer)
+          if (!map.hasLayer(osmLayer)) osmLayer.addTo(map)
+        }
+      }
+      map.on("moveend", sync)
+      sync()
+    })
     L.control.attribution({ position: "bottomright", prefix: false }).addTo(map)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
