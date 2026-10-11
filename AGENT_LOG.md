@@ -783,6 +783,10 @@ TEMP DIAG, удалить вместе с импортом в LocationScreen.tsx
 - `.github/workflows/ci.yml`: на push в main и PR — `tsc --noEmit`, `npm run build`, `deno check`
   и `deno test` Edge Function.
 - Ветка `release/v2.29` (теги заблокированы, ветки пушатся).
+- CI: первый прогон упал на `deno check` — в репозитории есть `package.json`, и Deno ждал
+  `node_modules` (в локальной копии они были). Исправлено флагом `--node-modules-dir=none`
+  и закреплением Deno 2.9.6; воспроизведено и проверено в чистой папке; итог — CI зелёный
+  (web: tsc + build; edge-functions: deno check + 9 тестов).
 - Не сделано (нужны действия Alex): staging-проект — восстановить `map-profile-app`
   (`hldazbtndfbnnfkdcjtz`, сейчас на паузе); лимит Free — 2 активных проекта.
 
