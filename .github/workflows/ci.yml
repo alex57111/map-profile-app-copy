@@ -26,6 +26,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: 2.9.6
       - run: deno check supabase/functions/telegram-auth/index.ts
       - run: deno test --no-check supabase/functions/telegram-auth/verify_test.ts
