@@ -152,6 +152,37 @@ export async function getTelegramLocation(): Promise<TelegramLocationData | null
   })
 }
 
+// Заход 56: состояние доступа Telegram к геолокации. getLocation() возвращает
+// null, пока доступ не выдан; после отказа выдать его можно ТОЛЬКО через
+// openSettings() по тапу пользователя (документация Bot API 8.0).
+export interface TelegramLocationAccess {
+  inited: boolean
+  available: boolean  // службы геолокации доступны на устройстве
+  requested: boolean  // Telegram уже спрашивал разрешение
+  granted: boolean
+}
+
+/** null — вне Telegram или в клиенте без LocationManager (< Bot API 8.0). */
+export function getTelegramLocationAccess(): TelegramLocationAccess | null {
+  const lm = getTelegramWebApp()?.LocationManager
+  if (!lm) return null
+  return {
+    inited: !!lm.isInited,
+    available: !!lm.isLocationAvailable,
+    requested: !!lm.isAccessRequested,
+    granted: !!lm.isAccessGranted,
+  }
+}
+
+/** Открывает настройки доступа бота к геолокации. Только из обработчика тапа. */
+export function openTelegramLocationSettings(): void {
+  try {
+    getTelegramWebApp()?.LocationManager?.openSettings()
+  } catch {
+    // нестандартный клиент — игнорируем
+  }
+}
+
 /**
  * Статус ярлыка на главном экране: 'unsupported' | 'unknown' | 'added' |
  * 'missed'. Вне Telegram или в клиенте без API (< Bot API 8.0) —

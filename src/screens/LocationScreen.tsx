@@ -15,6 +15,7 @@ import { Speedometer } from "../components/map/Speedometer"
 import { NavigationPanel } from "../components/map/NavigationPanel"
 import { CitySelectAlert } from "../components/map/CitySelectAlert"
 import { HomeScreenGate } from "../components/map/HomeScreenGate"
+import { LocationAccessBanner } from "../components/map/LocationAccessBanner"
 import { useIdleTimer } from "../hooks/useIdleTimer"
 import { COLORS, TAB_HEIGHT } from "../components/ui/tokens"
 import { useGPS } from "../hooks/useGPS"
@@ -385,6 +386,8 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
         <MapSearch onSelect={handleSearchSelect} />
       )}
       */}
+
+      <LocationAccessBanner />
 
       {homePromptOpen && <HomeScreenGate onAllow={handleHomeAllow} onDeny={handleHomeDeny} />}
 
