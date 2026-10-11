@@ -12,6 +12,13 @@ initSentry()
 // не затрагивает.
 initTelegramWebApp()
 
+// Кэш просмотренных тайлов карты (public/sw.js). Ошибка регистрации не критична.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => { /* без кэша тоже работает */ })
+  })
+}
+
 const style = document.createElement('style')
 style.textContent = `
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
