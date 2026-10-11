@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useAdapters } from './useAdapters'
 import { Sentry } from '../lib/sentry'
+import { trySignInWithTelegram } from '../lib/telegramAuth'
 import type { AuthState, UserProfile } from '../types/user'
 
 type AuthContextValue = AuthState & {
@@ -31,7 +32,13 @@ export function AuthProvider({ children }: Props) {
 
   useEffect(() => {
     let cancelled = false
-    auth.getCurrentUser().then((user) => {
+    auth.getCurrentUser().then(async (user) => {
+      // Заход 57: внутри Telegram сначала пробуем вход по подписи Telegram (аккаунт «Telegram-ID»),
+      // в том числе вместо старой анонимной сессии. Сбой → остаёмся как было (анонимно).
+      if ((!user || user.isAnonymous) && await trySignInWithTelegram()) {
+        const tgUser = await auth.getCurrentUser().catch(() => null)
+        if (tgUser) user = tgUser
+      }
       if (cancelled) return
       if (user) setState({ status: 'authenticated', user })
       else auth.signInAnonymous().then((u) => { if (!cancelled) setState({ status: 'authenticated', user: u }) })
