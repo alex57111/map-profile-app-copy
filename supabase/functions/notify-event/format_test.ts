@@ -39,3 +39,9 @@ Deno.test('canDelete: граница 47 ч', () => {
   assertEquals(canDelete(new Date('2026-10-10T12:00:00Z'), now), true)
   assertEquals(canDelete(new Date('2026-10-09T10:00:00Z'), now), false)
 })
+Deno.test('shortAddress: «городской округ» убирается', () => {
+  assertEquals(shortAddress({ address: { city: 'городской округ Орёл', road: 'Речной переулок', house_number: '46' } }), 'г. Орёл, Речной пер., д. 46')
+})
+Deno.test('sanitizeClientAddress: чистит старый формат от клиента', () => {
+  assertEquals(sanitizeClientAddress('г. городской округ Орёл, Речной пер., д. 46'), 'г. Орёл, Речной пер., д. 46')
+})
