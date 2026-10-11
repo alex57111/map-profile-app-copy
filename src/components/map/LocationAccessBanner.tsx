@@ -1,6 +1,6 @@
 import { COLORS, FONT, RADIUS, SAFE_TOP } from '../ui/tokens'
 import { useTelegramLocationAccess } from '../../hooks/useTelegramLocationAccess'
-import { openTelegramLocationSettings } from '../../lib/telegram'
+import { getTelegramWebApp, openTelegramLocationSettings } from '../../lib/telegram'
 
 /**
  * Заход 56: баннер, если Telegram не даёт приложению геолокацию.
@@ -10,6 +10,8 @@ import { openTelegramLocationSettings } from '../../lib/telegram'
  */
 export function LocationAccessBanner() {
   const a = useTelegramLocationAccess()
+  const platform = getTelegramWebApp()?.platform ?? 'unknown'
+  const onMobile = platform === 'android' || platform === 'ios'
   if (!a || !a.inited) return null
 
   let text: string | null = null
@@ -18,7 +20,10 @@ export function LocationAccessBanner() {
     text = 'Telegram не разрешил этому приложению геолокацию. Включите доступ — без него карта не видит вас.'
     canOpen = true
   } else if (!a.available) {
-    text = 'Службы геолокации на устройстве недоступны. Включите геолокацию в настройках телефона.'
+    // Заход 61: на компьютере Telegram геолокацию не передаёт вообще — «настройки телефона» там не помогут.
+    text = onMobile
+      ? 'Службы геолокации на устройстве недоступны. Включите геолокацию в настройках телефона.'
+      : 'Telegram на компьютере не передаёт геолокацию. Для GPS откройте приложение с телефона; здесь события можно смотреть и ставить вручную, нажимая на карту.'
   }
   if (!text) return null
 
@@ -44,7 +49,7 @@ export function LocationAccessBanner() {
         </button>
       )}
       <div style={{ color: COLORS.textSecond, fontSize: FONT.xs }}>
-        диагностика: init={String(a.inited)} доступно={String(a.available)} спрашивали={String(a.requested)} разрешено={String(a.granted)}
+        диагностика: платформа={platform} init={String(a.inited)} доступно={String(a.available)} спрашивали={String(a.requested)} разрешено={String(a.granted)}
       </div>
     </div>
   )

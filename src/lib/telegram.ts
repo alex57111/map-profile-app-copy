@@ -33,6 +33,8 @@ export interface TelegramWebApp {
   initData: string
   initDataUnsafe: Record<string, unknown>
   colorScheme: 'light' | 'dark'
+  // 'android' | 'ios' | 'tdesktop' | 'macos' | 'weba' | 'webk' | 'unknown' …
+  platform?: string
   themeParams: Record<string, string>
   viewportHeight: number
   ready: () => void
