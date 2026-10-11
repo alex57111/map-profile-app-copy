@@ -30,7 +30,7 @@ export function useMapEvents(_bounds: MapBounds | null) {
     setCreating(true)
     try {
       const created = await eventsAdapter.createEvent(payload)
-      notifyEventCreated(created.id)
+      notifyEventCreated(created.id, created.lat, created.lng)
     } catch (e) {
       Sentry.captureException(e, {
         tags: { op: 'useMapEvents.createEvent', authStatus },

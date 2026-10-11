@@ -72,6 +72,8 @@
         "npm:leaflet@1.9.4",
         "npm:ngeohash@0.6.3",
         "npm:osrm-text-instructions@0.15",
+        "npm:pmtiles@3.2.1",
+        "npm:protomaps-leaflet@4.0.1",
         "npm:react-dom@18.3.1",
         "npm:react@18.3.1",
         "npm:typescript@5.5.3",

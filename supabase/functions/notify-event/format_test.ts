@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict'
 const assertEquals = (a: unknown, b: unknown) => assert.deepEqual(a, b)
-import { buildMessage, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress } from './format.ts'
+import { buildMessage, sanitizeClientAddress, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress } from './format.ts'
 
-Deno.test('shortAddress: улица + дом + город', () => {
-  assertEquals(shortAddress({ address: { road: 'улица Пушкина', house_number: '20', city: 'Орёл' } }), 'улица Пушкина, 20 (Орёл)')
+Deno.test('shortAddress: город + улица + дом', () => {
+  assertEquals(shortAddress({ address: { road: 'улица Пушкина', house_number: '20', city: 'Орёл' } }), 'г. Орёл, ул. Пушкина, д. 20')
 })
 Deno.test('shortAddress: без дома', () => {
-  assertEquals(shortAddress({ address: { road: 'Московское шоссе' } }), 'Московское шоссе')
+  assertEquals(shortAddress({ address: { road: 'Московское шоссе', city: 'Орёл' } }), 'г. Орёл, Московское шоссе')
 })
 Deno.test('shortAddress: нет улицы → район', () => {
-  assertEquals(shortAddress({ address: { suburb: 'Заводской' } }), 'Заводской')
+  assertEquals(shortAddress({ address: { city: 'Орёл', city_district: 'Железнодорожный район', house_number: '23' } }), 'г. Орёл, Железнодорожный р-н, д. 23')
+})
+Deno.test('sanitizeClientAddress', () => {
+  assertEquals(sanitizeClientAddress('г. Орёл <b>x</b>'), 'г. Орёл b x /b')
+  assertEquals(sanitizeClientAddress(5), null)
+  assertEquals(sanitizeClientAddress('ab'), null)
 })
 Deno.test('shortAddress: пусто', () => {
   assertEquals(shortAddress(null), null)

@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { Sentry } from './sentry'
+import { reverseGeocode } from './geocode'
 
 // Заход 63: бот пишет в Telegram-группу о новых событиях (Edge Function notify-event).
 // Всё «выстрелил и забыл»: сбой уведомления никогда не мешает созданию события или голосованию.
@@ -17,9 +18,10 @@ async function call(body: Record<string, unknown>): Promise<void> {
 }
 
 /** После создания события его автором: сообщение в группу (только 5 пользовательских типов — решает сервер). */
-export function notifyEventCreated(eventId: string): void {
+export function notifyEventCreated(eventId: string, lat: number, lng: number): void {
   if (!ENABLED) return
-  void call({ action: 'post', eventId })
+  // Адрес определяем на телефоне параллельно с созданием; сервер использует его, только если сам не справился.
+  void reverseGeocode(lat, lng).then((address) => call({ action: 'post', eventId, ...(address ? { address } : {}) }))
 }
 
 /** Убрать из группы сообщения о скрытых событиях. Не чаще раза в 15 с. */

@@ -28,17 +28,35 @@ export function geoKey(lat: number, lng: number): string {
 type NominatimResult = { address?: Record<string, any>; display_name?: string } | null | undefined
 
 /** «ул. Пушкина, 20» из ответа Nominatim; null, если улицы нет. */
+const ABBR: Array<[RegExp, string]> = [
+  [/(?<![а-яёa-z])улица(?![а-яёa-z])/gi, 'ул.'], [/(?<![а-яёa-z])проспект(?![а-яёa-z])/gi, 'пр-т'], [/(?<![а-яёa-z])переулок(?![а-яёa-z])/gi, 'пер.'],
+  [/(?<![а-яёa-z])площадь(?![а-яёa-z])/gi, 'пл.'], [/(?<![а-яёa-z])набережная(?![а-яёa-z])/gi, 'наб.'], [/(?<![а-яёa-z])бульвар(?![а-яёa-z])/gi, 'бул.'],
+  [/(?<![а-яёa-z])район(?![а-яёa-z])/gi, 'р-н'], [/(?<![а-яёa-z])проезд(?![а-яёa-z])/gi, 'пр-д'],
+]
+export function abbreviate(s: string): string {
+  return ABBR.reduce((acc, [re, to]) => acc.replace(re, to), s)
+}
+
+/** «г. Орёл, ул. Пушкина, д. 20»; без улицы — «г. Орёл, Железнодорожный р-н»; null, если ничего нет. */
 export function shortAddress(r: NominatimResult): string | null {
   const a = r?.address
   if (!a) return null
-  const street = a.road ?? a.pedestrian ?? a.residential ?? a.highway ?? a.footway ?? a.path
-  if (!street) {
-    const place = a.suburb ?? a.neighbourhood ?? a.village ?? a.town ?? a.city
-    return place ? String(place) : null
-  }
-  const house = a.house_number ? `, ${a.house_number}` : ''
   const city = a.city ?? a.town ?? a.village
-  return `${street}${house}${city ? ` (${city})` : ''}`
+  const street = a.road ?? a.pedestrian ?? a.residential ?? a.highway ?? a.footway ?? a.path
+  const district = a.city_district ?? a.suburb ?? a.borough ?? a.neighbourhood
+  const parts: string[] = []
+  if (city) parts.push(a.city || a.town ? `г. ${city}` : String(city))
+  if (street) parts.push(abbreviate(String(street)))
+  else if (district) parts.push(abbreviate(String(district)))
+  if (a.house_number && (street || district)) parts.push(`д. ${a.house_number}`)
+  return parts.length ? parts.join(', ') : null
+}
+
+/** Адрес, присланный телефоном автора: обрезаем и чистим, показываем только если сервер не смог сам. */
+export function sanitizeClientAddress(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const t = v.replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+  return t.length >= 3 ? t : null
 }
 
 export function buildMessage(type: NotifyType, address: string | null, lat: number, lng: number): string {

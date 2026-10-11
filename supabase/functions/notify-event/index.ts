@@ -4,7 +4,7 @@
 //   {action:'sync'}           — удалить сообщения по скрытым/истёкшим событиям (идемпотентно, любой пользователь).
 // Секреты: TELEGRAM_BOT_TOKEN (есть). Необязательные: TELEGRAM_CHAT_ID (-1004374945492), TELEGRAM_THREAD_ID (8).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, shortAddress } from './format.ts'
+import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, sanitizeClientAddress, shortAddress } from './format.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -41,7 +41,10 @@ async function addressFor(db: Db, lat: number, lng: number): Promise<string | nu
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ru&lat=${lat}&lon=${lng}`
     const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(4000) })
-    if (!r.ok) return null
+    if (!r.ok) {
+      console.error('notify-event: Nominatim', r.status, (await r.text().catch(() => '')).slice(0, 200))
+      return null
+    }
     const addr = shortAddress(await r.json())
     if (addr) await db.from('geocode_cache').upsert({ key, address: addr })
     return addr
@@ -51,7 +54,7 @@ async function addressFor(db: Db, lat: number, lng: number): Promise<string | nu
   }
 }
 
-async function handlePost(db: Db, token: string, chatId: number, threadId: number | null, userId: string, eventId: string) {
+async function handlePost(db: Db, token: string, chatId: number, threadId: number | null, userId: string, eventId: string, clientAddress: string | null) {
   const { data: ev } = await db.from('road_events')
     .select('id, author_id, type, lat, lng, created_at, expires_at').eq('id', eventId).maybeSingle()
   if (!ev) return json({ error: 'event_not_found' }, 404)
@@ -68,7 +71,8 @@ async function handlePost(db: Db, token: string, chatId: number, threadId: numbe
     .insert({ event_id: ev.id, chat_id: chatId, thread_id: threadId, message_id: 0 })
   if (claimErr) return json({ status: 'already_posted' })
 
-  const address = await addressFor(db, ev.lat, ev.lng)
+  // Сначала сервер (с кэшем); если Nominatim не отвечает на общий IP облака — адрес от телефона автора.
+  const address = (await addressFor(db, ev.lat, ev.lng)) ?? clientAddress
   const res = await tg(token, 'sendMessage', {
     chat_id: chatId, ...(threadId ? { message_thread_id: threadId } : {}),
     text: buildMessage(ev.type, address, ev.lat, ev.lng),
@@ -139,12 +143,12 @@ Deno.serve(async (req: Request) => {
   const userId = u?.user?.id
   if (!userId) return json({ error: 'unauthorized' }, 401)
 
-  let body: { action?: string; eventId?: string } = {}
+  let body: { action?: string; eventId?: string; address?: string } = {}
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
 
   try {
     if (body.action === 'post' && typeof body.eventId === 'string') {
-      return await handlePost(db, token, chatId, threadId, userId, body.eventId)
+      return await handlePost(db, token, chatId, threadId, userId, body.eventId, sanitizeClientAddress(body.address))
     }
     if (body.action === 'sync') return await handleSync(db, token)
     return json({ error: 'bad_request' }, 400)
