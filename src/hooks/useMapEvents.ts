@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { useAdapters } from './useAdapters'
 import { useAuth } from './useAuth'
 import { Sentry } from '../lib/sentry'
+import { notifyEventCreated, syncEventPosts } from '../lib/notifyEvent'
 import type { RoadEvent, CreateEventPayload } from '../types/event'
 import type { Coords } from '../types/geo'
 
@@ -21,13 +22,15 @@ export function useMapEvents(_bounds: MapBounds | null) {
       setEvents(all)
     })
     unsubRef.current = unsub
+    syncEventPosts() // при открытии карты — убрать сообщения по уже истёкшим событиям
     return () => { unsub(); unsubRef.current = null }
   }, [eventsAdapter])
 
   const createEvent = useCallback(async (payload: CreateEventPayload): Promise<void> => {
     setCreating(true)
     try {
-      await eventsAdapter.createEvent(payload)
+      const created = await eventsAdapter.createEvent(payload)
+      notifyEventCreated(created.id)
     } catch (e) {
       Sentry.captureException(e, {
         tags: { op: 'useMapEvents.createEvent', authStatus },
@@ -45,6 +48,8 @@ export function useMapEvents(_bounds: MapBounds | null) {
   const voteOnEvent = useCallback(async (eventId: string, vote: 'yes' | 'no'): Promise<void> => {
     try {
       await eventsAdapter.voteOnEvent(eventId, vote)
+      // Два «нет» подряд скрывают событие — заодно убираем его сообщение из группы.
+      syncEventPosts()
     } catch (e) {
       Sentry.captureException(e, {
         tags: { op: 'useMapEvents.voteOnEvent' },

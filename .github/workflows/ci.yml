@@ -28,4 +28,6 @@ jobs:
         with:
           deno-version: 2.9.6
       - run: deno check --node-modules-dir=none supabase/functions/telegram-auth/index.ts
+      - run: deno check --node-modules-dir=none supabase/functions/notify-event/index.ts
       - run: deno test --no-check --node-modules-dir=none supabase/functions/telegram-auth/verify_test.ts
+      - run: deno test --no-check --node-modules-dir=none supabase/functions/notify-event/format_test.ts
