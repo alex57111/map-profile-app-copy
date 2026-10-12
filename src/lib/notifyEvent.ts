@@ -21,15 +21,22 @@ async function call(body: Record<string, unknown>): Promise<void> {
 export function notifyEventCreated(eventId: string, lat: number, lng: number): void {
   if (!ENABLED) return
   // Адрес определяем на телефоне параллельно с созданием; сервер использует его, только если сам не справился.
-  void reverseGeocodeFull(lat, lng).then(({ address, region }) =>
-    call({ action: 'post', eventId, ...(address ? { address } : {}), ...(region ? { region } : {}) }))
+  // Бот пишет только в тему области события; область не определилась (или вне 5 областей) — не зовём сервер.
+  void reverseGeocodeFull(lat, lng).then(({ address, region }) => {
+    if (region) return call({ action: 'post', eventId, ...(address ? { address } : {}), region })
+  })
 }
 
-/** Убрать из группы сообщения о скрытых событиях. Не чаще раза в 15 с. */
+/** Убрать из группы сообщения о скрытых событиях. Не чаще раза в 15 с; вызов внутри окна не теряется, а откладывается. */
+let syncTimer: ReturnType<typeof setTimeout> | null = null
 export function syncEventPosts(): void {
   if (!ENABLED) return
   const now = Date.now()
-  if (now - lastSync < SYNC_MIN_INTERVAL_MS) return
+  const wait = SYNC_MIN_INTERVAL_MS - (now - lastSync)
+  if (wait > 0) {
+    if (!syncTimer) syncTimer = setTimeout(() => { syncTimer = null; syncEventPosts() }, wait + 50)
+    return
+  }
   lastSync = now
   void call({ action: 'sync' })
 }

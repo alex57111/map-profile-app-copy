@@ -66,3 +66,17 @@ Deno.test('sanitizeRegion: только 5 областей', () => {
   assertEquals(sanitizeRegion(51), null)
   assertEquals(Object.values(REGION_THREADS).map((r) => r.thread).sort(), [49, 50, 51, 52, 59])
 })
+
+Deno.test('город внутри городского округа → «г. X» (Тула, Калуга, Брянск)', () => {
+  const t = (city: string) => shortAddress({ address: { city, municipality: `городской округ ${city}`, road: 'Тургеневская улица', house_number: '16' } })
+  assertEquals(t('Тула'), 'г. Тула, Тургеневская ул., д. 16')
+  assertEquals(t('Калуга'), 'г. Калуга, Тургеневская ул., д. 16')
+  assertEquals(t('Брянск'), 'г. Брянск, Тургеневская ул., д. 16')
+  assertEquals(shortAddress({ address: { town: 'Новомосковск', municipality: 'муниципальное образование город Новомосковск', road: 'Комсомольское шоссе' } }),
+    'г. Новомосковск, Комсомольское шоссе')
+})
+
+Deno.test('посёлок в районе по-прежнему со скобками', () => {
+  assertEquals(shortAddress({ address: { town: 'Знаменка', county: 'Орловский район', road: 'Автодорожная улица', house_number: '17' } }),
+    'Знаменка (Орловский р-н), Автодорожная ул., д. 17')
+})

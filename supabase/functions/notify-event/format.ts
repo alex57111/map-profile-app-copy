@@ -43,6 +43,8 @@ export function abbreviate(s: string): string {
 // («Знаменское сельское поселение»). Различаем, чтобы посёлки и деревни не превращались в «г.».
 const ADMIN_UNIT = /(сельское поселение|городское поселение|муниципальный округ|муниципальный район|муниципальное образование|район)$/i
 const URBAN_OKRUG = /^городской округ\s+/i
+// Район-«оболочка» самого города: «городской округ Тула», «муниципальное образование город Новомосковск» → это город, район в скобках не нужен.
+const CITY_AREA = /^(городской округ|муниципальное образование город)\s/i
 
 // deno-lint-ignore no-explicit-any
 export function settlementPart(a: Record<string, any>): string | null {
@@ -57,6 +59,7 @@ export function settlementPart(a: Record<string, any>): string | null {
     if (!ADMIN_UNIT.test(v)) {
       // Обычное имя внутри района (Знаменка, Орловский район) — это посёлок/село, а не город: «Знаменка (Орловский р-н)».
       // Если района нет — самостоятельный город: «г. X».
+      if (area && CITY_AREA.test(String(area))) return `г. ${v}`
       return area ? withArea(v) : `г. ${v}`
     }
   }
@@ -94,7 +97,7 @@ export const REGION_THREADS: Record<string, { name: string; thread: number }> = 
   'RU-BRY': { name: 'Брянск', thread: 59 },
 }
 
-/** Код области от телефона автора; только из белого списка, иначе null (событие уйдёт лишь в общую тему). */
+/** Код области от телефона автора; только из белого списка, иначе null (событие в группу не отправляется). */
 export function sanitizeRegion(v: unknown): string | null {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(REGION_THREADS, v) ? v : null
 }
