@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 const assertEquals = (a: unknown, b: unknown) => assert.deepEqual(a, b)
-import { buildMessage, sanitizeClientAddress, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress } from './format.ts'
+import { buildMessage, REGION_THREADS, sanitizeRegion, sanitizeClientAddress, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress } from './format.ts'
 
 Deno.test('shortAddress: город + улица + дом', () => {
   assertEquals(shortAddress({ address: { road: 'улица Пушкина', house_number: '20', city: 'Орёл' } }), 'г. Орёл, ул. Пушкина, д. 20')
@@ -57,4 +57,12 @@ Deno.test('town без района → г.', () => {
 Deno.test('Знаменка: town внутри района → без «г.», район в скобках', () => {
   assertEquals(shortAddress({ address: { town: 'Знаменка', county: 'Орловский район', road: 'Автодорожная улица', house_number: '17' } }), 'Знаменка (Орловский р-н), Автодорожная ул., д. 17')
   assertEquals(shortAddress({ address: { city: 'Знаменка', municipality: 'Орловский район', road: 'Автодорожная улица', house_number: '17' } }), 'Знаменка (Орловский р-н), Автодорожная ул., д. 17')
+})
+
+Deno.test('sanitizeRegion: только 5 областей', () => {
+  assertEquals(sanitizeRegion('RU-ORL'), 'RU-ORL')
+  assertEquals(sanitizeRegion('RU-MOW'), null)
+  assertEquals(sanitizeRegion('toString'), null)
+  assertEquals(sanitizeRegion(51), null)
+  assertEquals(Object.values(REGION_THREADS).map((r) => r.thread).sort(), [49, 50, 51, 52, 59])
 })

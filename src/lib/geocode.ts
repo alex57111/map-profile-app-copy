@@ -47,12 +47,31 @@ export function formatAddress(a: Record<string, string> | undefined): string | n
   return parts.length ? parts.join(', ') : null
 }
 
-export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+// Область для дублирования сообщений бота в темы городов (сервер принимает только эти 5 кодов).
+const STATE_TO_REGION: Array<[RegExp, string]> = [
+  [/орловск/i, 'RU-ORL'], [/курск/i, 'RU-KRS'], [/калужск/i, 'RU-KLU'], [/тульск/i, 'RU-TUL'], [/брянск/i, 'RU-BRY'],
+]
+const REGION_CODES = new Set(STATE_TO_REGION.map(([, c]) => c))
+
+export function regionOf(a: Record<string, string> | undefined): string | null {
+  if (!a) return null
+  const iso = a['ISO3166-2-lvl4']
+  if (iso && REGION_CODES.has(iso)) return iso
+  const state = a.state
+  return state ? (STATE_TO_REGION.find(([re]) => re.test(state))?.[1] ?? null) : null
+}
+
+export async function reverseGeocodeFull(lat: number, lng: number): Promise<{ address: string | null; region: string | null }> {
   try {
     const r = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ru&lat=${lat}&lon=${lng}`,
       { signal: AbortSignal.timeout(3500) })
-    if (!r.ok) return null
-    return formatAddress((await r.json())?.address)
-  } catch { return null }
+    if (!r.ok) return { address: null, region: null }
+    const a = (await r.json())?.address
+    return { address: formatAddress(a), region: regionOf(a) }
+  } catch { return { address: null, region: null } }
+}
+
+export async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+  return (await reverseGeocodeFull(lat, lng)).address
 }

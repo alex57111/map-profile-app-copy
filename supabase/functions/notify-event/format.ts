@@ -85,6 +85,20 @@ export function sanitizeClientAddress(v: unknown): string | null {
   return t.length >= 3 ? t : null
 }
 
+/** Темы городов в группе (тема = последнее число в ссылке t.me/c/4374945492/<id>). Ключ — ISO 3166-2 области. */
+export const REGION_THREADS: Record<string, { name: string; thread: number }> = {
+  'RU-KLU': { name: 'Калуга', thread: 49 },
+  'RU-KRS': { name: 'Курск', thread: 50 },
+  'RU-ORL': { name: 'Орёл', thread: 51 },
+  'RU-TUL': { name: 'Тула', thread: 52 },
+  'RU-BRY': { name: 'Брянск', thread: 59 },
+}
+
+/** Код области от телефона автора; только из белого списка, иначе null (событие уйдёт лишь в общую тему). */
+export function sanitizeRegion(v: unknown): string | null {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(REGION_THREADS, v) ? v : null
+}
+
 export function buildMessage(type: NotifyType, address: string | null, lat: number, lng: number): string {
   const { icon, label } = LABELS[type]
   const where = address ? escapeHtml(address) : `${lat.toFixed(5)}, ${lng.toFixed(5)}`

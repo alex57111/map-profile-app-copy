@@ -4,7 +4,7 @@
 //   {action:'sync'}           — удалить сообщения по скрытым/истёкшим событиям (идемпотентно, любой пользователь).
 // Секреты: TELEGRAM_BOT_TOKEN (есть). Необязательные: TELEGRAM_CHAT_ID (-1004374945492), TELEGRAM_THREAD_ID (8).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, sanitizeClientAddress, shortAddress } from './format.ts'
+import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, REGION_THREADS, sanitizeClientAddress, sanitizeRegion, shortAddress } from './format.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -54,7 +54,7 @@ async function addressFor(db: Db, lat: number, lng: number): Promise<string | nu
   }
 }
 
-async function handlePost(db: Db, token: string, chatId: number, threadId: number | null, userId: string, eventId: string, clientAddress: string | null) {
+async function handlePost(db: Db, token: string, chatId: number, threadId: number | null, userId: string, eventId: string, clientAddress: string | null, region: string | null) {
   const { data: ev } = await db.from('road_events')
     .select('id, author_id, type, lat, lng, created_at, expires_at').eq('id', eventId).maybeSingle()
   if (!ev) return json({ error: 'event_not_found' }, 404)
@@ -84,12 +84,31 @@ async function handlePost(db: Db, token: string, chatId: number, threadId: numbe
     return json({ error: 'telegram_failed', detail: res.description }, 502)
   }
   await db.from('event_tg_posts').update({ message_id: res.result.message_id, address }).eq('event_id', ev.id)
+
+  // Дубль в тему своей области. Сбой здесь не отменяет и не портит сообщение в общей теме.
+  if (region) {
+    try {
+      const regionThread = REGION_THREADS[region].thread
+      const r2 = await tg(token, 'sendMessage', {
+        chat_id: chatId, message_thread_id: regionThread,
+        text: buildMessage(ev.type, address, ev.lat, ev.lng),
+        parse_mode: 'HTML', link_preview_options: { is_disabled: true }, disable_notification: true,
+      })
+      if (r2.ok) {
+        await db.from('event_tg_posts')
+          .update({ region_code: region, region_thread_id: regionThread, region_message_id: r2.result.message_id })
+          .eq('event_id', ev.id)
+      } else console.error('notify-event: sendMessage (регион)', region, r2.description)
+    } catch (e) {
+      console.error('notify-event: сбой регионального сообщения', region, String(e))
+    }
+  }
   return json({ status: 'posted' })
 }
 
 async function handleSync(db: Db, token: string) {
   const { data: posts } = await db.from('event_tg_posts')
-    .select('event_id, chat_id, message_id, address, posted_at').is('removed_at', null).gt('message_id', 0)
+    .select('event_id, chat_id, message_id, address, posted_at, region_message_id').is('removed_at', null).gt('message_id', 0)
     .order('posted_at', { ascending: true }).limit(100)
   if (!posts?.length) return json({ status: 'ok', removed: 0 })
 
@@ -118,6 +137,18 @@ async function handleSync(db: Db, token: string) {
         text: buildExpiredMessage(ev.type, p.address, ev.lat, ev.lng),
       })
     }
+    // Региональный дубль — тем же правилом (удалить; если нельзя — «неактуально»).
+    if (p.region_message_id) {
+      const del2 = canDelete(new Date(p.posted_at), now)
+        ? await tg(token, 'deleteMessage', { chat_id: p.chat_id, message_id: p.region_message_id })
+        : { ok: false, description: 'too_old' }
+      if (!del2.ok && ev && isNotifyType(ev.type)) {
+        await tg(token, 'editMessageText', {
+          chat_id: p.chat_id, message_id: p.region_message_id, parse_mode: 'HTML',
+          text: buildExpiredMessage(ev.type, p.address, ev.lat, ev.lng),
+        })
+      }
+    }
     removed++
   }
   return json({ status: 'ok', removed })
@@ -143,12 +174,12 @@ Deno.serve(async (req: Request) => {
   const userId = u?.user?.id
   if (!userId) return json({ error: 'unauthorized' }, 401)
 
-  let body: { action?: string; eventId?: string; address?: string } = {}
+  let body: { action?: string; eventId?: string; address?: string; region?: string } = {}
   try { body = await req.json() } catch { return json({ error: 'bad_request' }, 400) }
 
   try {
     if (body.action === 'post' && typeof body.eventId === 'string') {
-      return await handlePost(db, token, chatId, threadId, userId, body.eventId, sanitizeClientAddress(body.address))
+      return await handlePost(db, token, chatId, threadId, userId, body.eventId, sanitizeClientAddress(body.address), sanitizeRegion(body.region))
     }
     if (body.action === 'sync') return await handleSync(db, token)
     return json({ error: 'bad_request' }, 400)
