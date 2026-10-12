@@ -14,19 +14,21 @@ const abbr = (s: string) => ABBR.reduce((acc, [re, to]) => acc.replace(re, to), 
 // («Знаменское сельское поселение»). Различаем, чтобы посёлки и деревни не превращались в «г.».
 const ADMIN_UNIT = /(сельское поселение|городское поселение|муниципальный округ|муниципальный район|муниципальное образование|район)$/i
 const URBAN_OKRUG = /^городской округ\s+/i
-// Район-«оболочка» самого города: «городской округ Тула», «муниципальное образование город Новомосковск» → это город, район в скобках не нужен.
-const CITY_AREA = /^(городской округ|муниципальное образование город)\s/i
+// Район-«оболочка» самого города: «городской округ Тула» → это город, район в скобках не нужен.
+const CITY_AREA = /^городской округ\s/i
+// Административная единица в префиксной форме («муниципальный округ Знаменский») — не город и не посёлок: только сокращаем.
+const ADMIN_PREFIX = /^(сельское поселение|городское поселение|муниципальный округ|муниципальный район)\s/i
 
 function settlementPart(a: Record<string, string>): string | null {
   const big = a.city ?? a.town
   const small = a.village ?? a.hamlet ?? a.isolated_dwelling
   const area = a.municipality ?? a.county
-  const withArea = (name: string) => area ? `${name} (${abbr(String(area))})` : name
+  const withArea = (name: string) => area ? `${abbr(name)} (${abbr(String(area))})` : abbr(name)
   if (big) {
     const v = String(big)
     // «городской округ Орёл» — это город → «г. Орёл».
     if (URBAN_OKRUG.test(v)) return `г. ${v.replace(URBAN_OKRUG, '')}`
-    if (!ADMIN_UNIT.test(v)) {
+    if (!ADMIN_UNIT.test(v) && !ADMIN_PREFIX.test(v)) {
       // Обычное имя внутри района (Знаменка, Орловский район) — это посёлок/село, а не город: «Знаменка (Орловский р-н)».
       // Если района нет — самостоятельный город: «г. X».
       if (area && CITY_AREA.test(String(area))) return `г. ${v}`
