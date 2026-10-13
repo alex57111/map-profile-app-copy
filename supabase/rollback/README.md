@@ -16,6 +16,7 @@ git откатывает код, но НЕ базу. Миграции приме
 | 0009 | Региональные темы: колонки `region_*` в `event_tg_posts` | `rollback/0009_event_tg_region_down.sql` (сообщения в группе останутся; сначала откатить функцию `notify-event` на v5, иначе она будет писать в удалённые колонки) |
 | 0010 | Планировщик удаления сообщений бота (pg_cron каждые 30 с, `tg_posts_due`, секрет в vault) | `rollback/0010_tg_sync_cron_down.sql` (сначала функцию `notify-event` на v6; без cron удаление снова только от клиента) |
 | 0011 | Ночная очистка журнала `cron.job_run_details` | `rollback/0011_cron_log_cleanup_down.sql` |
+| 0012 | Тихий лимит голосов: 1 в 30 с для не-админов (`vote_on_event`) | `rollback/0012_vote_silent_30s_down.sql` |
 
 Edge Function `telegram-auth`: откат — задеплоить прежнюю версию из git или удалить функцию
 в Dashboard; клиент при любой ошибке входит анонимно, так что приложение продолжит работать.
