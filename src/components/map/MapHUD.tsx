@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { COLORS, FONT, SPACING, RADIUS, SAFE_TOP } from '../ui/tokens'
 import type { GPSState } from '../../types/geo'
@@ -14,16 +14,17 @@ interface Props { gps: GPSState; counts: EventCounts | null; onlineCount?: numbe
 // Заход 46: цвет всей плашки = качество связи GPS (gpsQuality): зелёный —
 // уверенная, жёлтый — плохая, красный — нет связи / очень плохая (+ надпись).
 const QUALITY_BG: Record<GpsQuality, string> = {
-  // v2.43: прозрачность как у кнопки «+» (AddEventFAB: фон 0.75 × opacity 0.7 ≈ 0.53); текст и разделители остаются непрозрачными.
-  good: 'rgba(22,163,74,0.53)',
-  poor: 'rgba(202,138,4,0.53)',
-  none: 'rgba(220,38,38,0.53)',
+  // v2.44: фон ещё прозрачнее на 20 п.п. (v2.43: 0.53 ≈ как у кнопки «+»); текст и разделители остаются непрозрачными.
+  good: 'rgba(22,163,74,0.33)',
+  poor: 'rgba(202,138,4,0.33)',
+  none: 'rgba(220,38,38,0.33)',
 }
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
 // экрана перестраивается в вертикальную колонку. Положение хранится на уровне
 // модуля — плашка размонтируется при показе алерта/маршрута, и без этого
 // каждый раз возвращалась бы наверх по центру.
+const K = 0.95 // масштаб компактности плашки
 const EDGE_PX = 48 // палец ближе этого расстояния к краю → край
 const MARGIN = 4
 type Dock = 'left' | 'right' | null
@@ -45,6 +46,13 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
   }, [])
   const quality = gpsQuality(gps, now)
 
+  // v2.44: на стандартном месте плашка стоит ниже на собственную высоту (замер до отрисовки — без скачка).
+  const [h, setH] = useState(0)
+  useLayoutEffect(() => {
+    const v = ref.current?.offsetHeight ?? 0
+    if (v !== h) setH(v)
+  })
+
   const onPointerDown = (e: React.PointerEvent) => {
     const r = ref.current?.getBoundingClientRect()
     if (!r) return
@@ -62,7 +70,7 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
   const onPointerUp = () => { drag.current = null }
 
   const pos: CSSProperties = !place
-    ? { top: `calc(${SAFE_TOP} + 12px)`, left: '50%', transform: 'translateX(-50%)' }
+    ? { top: `calc(${SAFE_TOP} + 12px + ${h}px)`, left: '50%', transform: 'translateX(-50%)' }
     : place.dock === 'left' ? { top: place.y, left: MARGIN }
     : place.dock === 'right' ? { top: place.y, right: MARGIN }
     : { top: place.y, left: Math.max(MARGIN, place.x) }
@@ -79,9 +87,10 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         ...pos,
         backgroundColor: QUALITY_BG[quality],
         borderRadius: vertical ? RADIUS.lg : RADIUS.xl,
-        padding: vertical ? '8px 8px' : '6px 14px',
-        display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: SPACING.sm,
-        fontSize: FONT.xs, color: '#fff', fontWeight: 600,
+        // v2.44: компактнее на 5 % — шрифт, отступы и зазор ×0.95 (ширина и высота плашки −5 %)
+        padding: vertical ? `${8 * K}px ${8 * K}px` : `${6 * K}px ${14 * K}px`,
+        display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: SPACING.sm * K,
+        fontSize: FONT.xs * K, color: '#fff', fontWeight: 600,
         textShadow: '0 1px 2px rgba(0,0,0,0.6)',
         zIndex: 400, whiteSpace: 'nowrap',
         backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
