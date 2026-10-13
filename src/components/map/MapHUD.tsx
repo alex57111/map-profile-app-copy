@@ -93,7 +93,7 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         fontSize: FONT.xs * K, color: '#fff', fontWeight: 600,
         textShadow: '0 1px 2px rgba(0,0,0,0.6)',
         zIndex: 400, whiteSpace: 'nowrap',
-        backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
+        // v2.46: размытие (backdrop-filter) убрано — карта под плашкой должна быть чёткой
         boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
         transition: 'background-color 0.4s',
         cursor: 'grab', userSelect: 'none', WebkitUserSelect: 'none',
@@ -131,11 +131,11 @@ export function AddEventFAB({ onPress }: FABProps) {
         position: 'absolute',
         bottom: 80 - pos.y,
         left: 16 + pos.x,
-        width: 46.8, height: 46.8, borderRadius: '50%',
+        width: 70.2, height: 70.2, borderRadius: '50%', // v2.46: ×1.5 (было 46.8)
         opacity: 0.7,
         backgroundColor: 'rgba(249,115,22,0.75)',
         border: '1px solid rgba(249,115,22,0.5)',
-        color: '#fff', fontSize: 23.4,
+        color: '#fff', fontSize: 35.1, // v2.46: ×1.5 (было 23.4)
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         cursor: 'grab', zIndex: 500,
         boxShadow: '0 4px 12px rgba(0,0,0,0.3)',

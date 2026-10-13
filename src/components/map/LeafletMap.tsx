@@ -23,15 +23,17 @@ delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIcon
 L.Icon.Default.mergeOptions({ iconUrl, iconRetinaUrl, shadowUrl })
 
 // Заход 47: маркер собственной позиции — красный (по просьбе Alex, чтобы был заметен).
-function arrowSvg(heading: number, color = "#EF4444"): L.DivIcon {
-  const svg = `<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+function arrowSvg(heading: number, color = "#EF4444", size = 40): L.DivIcon {
+  // viewBox 40×40 остаётся, size масштабирует всю стрелку (v2.46: своя стрелка ×2 = 80).
+  const svg = `<svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
     <g transform="rotate(${heading}, 20, 20)">
       <polygon points="20,4 28,32 20,26 12,32" fill="${color}" stroke="white" stroke-width="1.5"/>
     </g>
     <circle cx="20" cy="20" r="5" fill="${color}" stroke="white" stroke-width="2"/>
   </svg>`
-  return L.divIcon({ html: svg, className: "", iconSize: [40, 40], iconAnchor: [20, 20] })
+  return L.divIcon({ html: svg, className: "", iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
 }
+const OWN_ARROW_SIZE = 80 // было 40
 
 // Пункт 4 топ-5: событие целиком передаётся вместо type, чтобы можно было
 // проверить isCameraStale() и приглушить/пометить давно не подтверждённую
@@ -220,11 +222,11 @@ export function LeafletMap({
     const latlng = L.latLng(position.lat, position.lng)
     if (!ownMarkerRef.current) {
       ownMarkerRef.current = L.marker(latlng, {
-        icon: arrowSvg(position.heading), zIndexOffset: 1000, interactive: false,
+        icon: arrowSvg(position.heading, undefined, OWN_ARROW_SIZE), zIndexOffset: 1000, interactive: false,
       }).addTo(map)
     } else {
       ownMarkerRef.current.setLatLng(latlng)
-      ownMarkerRef.current.setIcon(arrowSvg(position.heading))
+      ownMarkerRef.current.setIcon(arrowSvg(position.heading, undefined, OWN_ARROW_SIZE))
     }
     // Скорость для автозума: берём большую из заявленной и вычисленной по
     // смещению между фиксами (Telegram LocationManager может отдавать speed=0).
