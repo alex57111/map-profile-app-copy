@@ -14,10 +14,10 @@ interface Props { gps: GPSState; counts: EventCounts | null; onlineCount?: numbe
 // Заход 46: цвет всей плашки = качество связи GPS (gpsQuality): зелёный —
 // уверенная, жёлтый — плохая, красный — нет связи / очень плохая (+ надпись).
 const QUALITY_BG: Record<GpsQuality, string> = {
-  // v2.44: фон ещё прозрачнее на 20 п.п. (v2.43: 0.53 ≈ как у кнопки «+»); текст и разделители остаются непрозрачными.
-  good: 'rgba(22,163,74,0.33)',
-  poor: 'rgba(202,138,4,0.33)',
-  none: 'rgba(220,38,38,0.33)',
+  // v2.45: фон ещё на 20 п.п. прозрачнее (v2.43: 0.53 ≈ как у кнопки «+»; v2.44: 0.33); текст и разделители остаются непрозрачными.
+  good: 'rgba(22,163,74,0.13)',
+  poor: 'rgba(202,138,4,0.13)',
+  none: 'rgba(220,38,38,0.13)',
 }
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
@@ -70,7 +70,7 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
   const onPointerUp = () => { drag.current = null }
 
   const pos: CSSProperties = !place
-    ? { top: `calc(${SAFE_TOP} + 12px + ${h}px)`, left: '50%', transform: 'translateX(-50%)' }
+    ? { top: `calc(${SAFE_TOP} + 12px + ${h}px)`, left: '50%', transform: 'translateX(calc(-50% + 15px))' }
     : place.dock === 'left' ? { top: place.y, left: MARGIN }
     : place.dock === 'right' ? { top: place.y, right: MARGIN }
     : { top: place.y, left: Math.max(MARGIN, place.x) }
