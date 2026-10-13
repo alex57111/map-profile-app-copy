@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { COLORS, FONT, SPACING, RADIUS, SAFE_TOP } from '../ui/tokens'
 import type { GPSState } from '../../types/geo'
@@ -14,9 +14,10 @@ interface Props { gps: GPSState; counts: EventCounts | null; onlineCount?: numbe
 // Заход 46: цвет всей плашки = качество связи GPS (gpsQuality): зелёный —
 // уверенная, жёлтый — плохая, красный — нет связи / очень плохая (+ надпись).
 const QUALITY_BG: Record<GpsQuality, string> = {
-  good: 'rgba(22,163,74,0.88)',
-  poor: 'rgba(202,138,4,0.92)',
-  none: 'rgba(220,38,38,0.92)',
+  // v2.42: фон прозрачнее на 20 п.п. (было 0.88 / 0.92 / 0.92).
+  good: 'rgba(22,163,74,0.68)',
+  poor: 'rgba(202,138,4,0.72)',
+  none: 'rgba(220,38,38,0.72)',
 }
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
@@ -89,8 +90,14 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         touchAction: 'none',
       }}
     >
-      {COUNTED_TYPES.map((t) => (
-        <span key={t} title="События в радиусе 50 км">{EVENT_TYPE_CONFIG[t].icon} {counts ? counts[t] : '–'}</span>
+      {COUNTED_TYPES.map((t, i) => (
+        <Fragment key={t}>
+          {/* v2.42: тончайший (1 px) чёрный разделитель между счётчиками событий; в вертикальной колонке — горизонтальный */}
+          {i > 0 && <span aria-hidden style={vertical
+            ? { height: 1, alignSelf: 'stretch', backgroundColor: '#000' }
+            : { width: 1, alignSelf: 'stretch', backgroundColor: '#000' }} />}
+          <span title="События в радиусе 50 км">{EVENT_TYPE_CONFIG[t].icon} {counts ? counts[t] : '–'}</span>
+        </Fragment>
       ))}
       {typeof onlineCount === 'number' && <span title="Пользователи онлайн">👥 {onlineCount}</span>}
       {quality === 'none' && <span style={{ fontWeight: 800 }}>нет связи</span>}
