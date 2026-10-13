@@ -14,10 +14,10 @@ interface Props { gps: GPSState; counts: EventCounts | null; onlineCount?: numbe
 // Заход 46: цвет всей плашки = качество связи GPS (gpsQuality): зелёный —
 // уверенная, жёлтый — плохая, красный — нет связи / очень плохая (+ надпись).
 const QUALITY_BG: Record<GpsQuality, string> = {
-  // v2.42: фон прозрачнее на 20 п.п. (было 0.88 / 0.92 / 0.92).
-  good: 'rgba(22,163,74,0.68)',
-  poor: 'rgba(202,138,4,0.72)',
-  none: 'rgba(220,38,38,0.72)',
+  // v2.43: прозрачность как у кнопки «+» (AddEventFAB: фон 0.75 × opacity 0.7 ≈ 0.53); текст и разделители остаются непрозрачными.
+  good: 'rgba(22,163,74,0.53)',
+  poor: 'rgba(202,138,4,0.53)',
+  none: 'rgba(220,38,38,0.53)',
 }
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
@@ -82,6 +82,7 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         padding: vertical ? '8px 8px' : '6px 14px',
         display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: SPACING.sm,
         fontSize: FONT.xs, color: '#fff', fontWeight: 600,
+        textShadow: '0 1px 2px rgba(0,0,0,0.6)',
         zIndex: 400, whiteSpace: 'nowrap',
         backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
         boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
@@ -92,10 +93,11 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
     >
       {COUNTED_TYPES.map((t, i) => (
         <Fragment key={t}>
-          {/* v2.42: тончайший (1 px) чёрный разделитель между счётчиками событий; в вертикальной колонке — горизонтальный */}
-          {i > 0 && <span aria-hidden style={vertical
-            ? { height: 1, alignSelf: 'stretch', backgroundColor: '#000' }
-            : { width: 1, alignSelf: 'stretch', backgroundColor: '#000' }} />}
+          {/* v2.43: разделитель между счётчиками — 2 px чёрный + светлая окантовка (виден и на тёмном фоне), не сжимается */}
+          {i > 0 && <span aria-hidden style={{
+            ...(vertical ? { height: 2, alignSelf: 'stretch' } : { width: 2, alignSelf: 'stretch', minHeight: 14 }),
+            flexShrink: 0, backgroundColor: '#000', boxShadow: '0 0 0 1px rgba(255,255,255,0.3)',
+          }} />}
           <span title="События в радиусе 50 км">{EVENT_TYPE_CONFIG[t].icon} {counts ? counts[t] : '–'}</span>
         </Fragment>
       ))}
