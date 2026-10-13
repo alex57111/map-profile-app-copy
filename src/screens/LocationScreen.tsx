@@ -8,6 +8,7 @@ import { snapToRoad } from "../lib/roadSnap"
 import { EventDetailSheet } from "../components/map/EventDetailSheet"
 import { EventAheadAlert } from "../components/map/EventAheadAlert"
 import { MapHUD, AddEventFAB, ZoomControls } from "../components/map/MapHUD"
+import { ZoomPercentBadge } from "../components/map/ZoomPercentBadge"
 import { Speedometer } from "../components/map/Speedometer"
 // Поиск адреса временно скрыт с фронтенда (заход 27, AGENT_LOG.md) — пока
 // нет голосовой навигации по маршруту, он не нужен. Компонент и его логика
@@ -475,6 +476,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
       <div style={{ opacity: idle ? 0.25 : 1, transition: "opacity 0.5s ease" }}>
         <RecenterButton active={autoCenter} onRecenter={handleRecenter} />
       </div>
+      <ZoomPercentBadge minZoom={MAP_MIN_ZOOM} maxZoom={MAP_MAX_ZOOM} />
       {!selecting && authStatus === 'authenticated' && <AddEventFAB onPress={handleFABPress} />}
       {!selecting && authStatus !== 'authenticated' && (
         // Вход ещё не завершён (или не удался) — показываем некликабельный

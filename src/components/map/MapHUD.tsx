@@ -90,8 +90,9 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         // v2.44: компактнее на 5 % — шрифт, отступы и зазор ×0.95 (ширина и высота плашки −5 %)
         padding: vertical ? `${8 * K}px ${8 * K}px` : `${6 * K}px ${14 * K}px`,
         display: 'flex', flexDirection: vertical ? 'column' : 'row', alignItems: 'center', gap: SPACING.sm * K,
-        fontSize: FONT.xs * K, color: '#fff', fontWeight: 600,
-        textShadow: '0 1px 2px rgba(0,0,0,0.6)',
+        // v2.47: цифры и «нет связи» — чёрные (иконки-эмодзи цвет не меняют); светлое свечение вместо тёмной тени — иначе чёрный текст мажется
+        fontSize: FONT.xs * K, color: '#000', fontWeight: 600,
+        textShadow: '0 0 3px rgba(255,255,255,0.85)',
         zIndex: 400, whiteSpace: 'nowrap',
         // v2.46: размытие (backdrop-filter) убрано — карта под плашкой должна быть чёткой
         boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
@@ -102,10 +103,10 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
     >
       {COUNTED_TYPES.map((t, i) => (
         <Fragment key={t}>
-          {/* v2.43: разделитель между счётчиками — 2 px чёрный + светлая окантовка (виден и на тёмном фоне), не сжимается */}
+          {/* v2.43: разделитель между счётчиками — 2 px КРАСНЫЙ (v2.47) + светлая окантовка (виден и на тёмном фоне), не сжимается */}
           {i > 0 && <span aria-hidden style={{
             ...(vertical ? { height: 2, alignSelf: 'stretch' } : { width: 2, alignSelf: 'stretch', minHeight: 14 }),
-            flexShrink: 0, backgroundColor: '#000', boxShadow: '0 0 0 1px rgba(255,255,255,0.3)',
+            flexShrink: 0, backgroundColor: '#E11D1D', boxShadow: '0 0 0 1px rgba(255,255,255,0.3)',
           }} />}
           <span title="События в радиусе 50 км">{EVENT_TYPE_CONFIG[t].icon} {counts ? counts[t] : '–'}</span>
         </Fragment>
@@ -142,7 +143,7 @@ export function AddEventFAB({ onPress }: FABProps) {
         WebkitTapHighlightColor: 'transparent',
         userSelect: 'none', WebkitUserSelect: 'none',
         touchAction: 'none',
-        backdropFilter: 'blur(4px)',
+        // v2.47: размытие убрано — под кнопкой «+» карта чёткая
       }}
     >
       ➕

@@ -14,6 +14,7 @@ import type { Route } from "../../hooks/useRoute"
 import type { OsmCamera } from "../../hooks/useOsmCameras"
 import { loadLastFix } from "../../lib/lastFix"
 import { loadPmtilesLayer } from "../../lib/pmtilesLayer"
+import { pinchUpdate, pinchEnd } from "../../lib/zoomPinch"
 
 import iconUrl from "leaflet/dist/images/marker-icon.png"
 import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png"
@@ -202,9 +203,26 @@ export function LeafletMap({
         if (autoZoom.currentBase !== null) setZoomOffset(map.getZoom() - autoZoom.currentBase)
       }
     })
+    // v2.47: щипок (2+ пальца на карте) — публикуем зум для индикатора процента масштаба.
+    // Программный зум (автозум) и зум колесом/двойным тапом индикатор не показывают.
+    const el = map.getContainer()
+    let pinching = false
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length >= 2) { pinching = true; pinchUpdate(map.getZoom()) }
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pinching && e.touches.length < 2) { pinching = false; pinchEnd() }
+    }
+    el.addEventListener("touchstart", onTouchStart, { passive: true })
+    el.addEventListener("touchend", onTouchEnd, { passive: true })
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true })
+    map.on("zoom", () => { if (pinching) pinchUpdate(map.getZoom()) })
     mapRef.current = map
 
     return () => {
+      el.removeEventListener("touchstart", onTouchStart)
+      el.removeEventListener("touchend", onTouchEnd)
+      el.removeEventListener("touchcancel", onTouchEnd)
       map.remove(); mapRef.current = null; clusterGroupRef.current = null
       ownMarkerRef.current = null
       eventMarkersRef.current.clear()
