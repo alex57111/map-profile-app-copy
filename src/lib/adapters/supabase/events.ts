@@ -3,6 +3,7 @@ import { db, supabase } from "../../supabase"
 import { Sentry } from "../../sentry"
 import type { EventsAdapter } from "../interface"
 import type { RoadEvent, CreateEventPayload, VoteValue } from "../../../types/event"
+import { applyChange, purgeExpired, type EventRow, type RtPayload } from "../../eventsMerge"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toEvent(row: any): RoadEvent {
@@ -59,37 +60,93 @@ export const supabaseEventsAdapter: EventsAdapter = {
     if (error) throw new Error(String(error.message))
   },
   subscribeToEvents(onUpdate: (events: RoadEvent[]) => void): () => void {
-    void db.from("road_events").select("*").or(notExpiredOrClause())
-      .then(({ data, error }) => {
+    // v2.51: вместо полного рефетча таблицы на каждое изменение клиент держит Map строк и применяет к ней
+    // realtime-изменения (eventsMerge.ts, тесты scripts/eventsMerge.test.ts). Полная загрузка — при старте,
+    // после обрыва канала, при возврате на экран и раз в 5 минут (страховка). Набор событий по-прежнему
+    // глобальный (маршрут и оповещения впереди используют события вне экрана) — фильтра по bounds нет.
+    const PAGE = 1000          // PostgREST по умолчанию отдаёт максимум 1000 строк — грузим страницами
+    const MAX_PAGES = 10
+    const RESYNC_MS = 5 * 60_000
+    const PURGE_MS = 60_000
+    const VISIBLE_RESYNC_MIN_MS = 30_000
+    let rows = new Map<string, EventRow>()
+    let disposed = false
+    let fetching = false
+    let buffer: RtPayload[] = []   // изменения, пришедшие во время загрузки — применим поверх свежего снимка
+    let broken = false
+    let lastSync = 0
+
+    const emit = () => { if (!disposed) onUpdate(Array.from(rows.values()).map(toEvent)) }
+
+    async function fetchAll(op: string): Promise<Map<string, EventRow> | null> {
+      const out = new Map<string, EventRow>()
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const { data, error } = await db.from("road_events").select("*").or(notExpiredOrClause())
+          .order("created_at", { ascending: false }).order("id")
+          .range(page * PAGE, (page + 1) * PAGE - 1)
         if (error) {
-          Sentry.captureException(new Error(error.message), {
-            tags: { op: 'subscribeToEvents.initialFetch' },
-          })
+          Sentry.captureException(new Error(error.message), { tags: { op: `subscribeToEvents.${op}` } })
+          return null // при ошибке карта НЕ очищается — остаётся прежний набор
         }
-        onUpdate(((data ?? []) as any[]).map(toEvent))
-      })
+        const list = (data ?? []) as EventRow[]
+        for (const r of list) out.set(String(r.id), r)
+        if (list.length < PAGE) break
+      }
+      return out
+    }
+
+    async function resync(op: string): Promise<void> {
+      if (disposed || fetching) return
+      fetching = true
+      buffer = []
+      lastSync = Date.now()
+      try {
+        const fresh = await fetchAll(op)
+        if (disposed || !fresh) return
+        const now = Date.now()
+        for (const p of buffer) applyChange(fresh, p, now)
+        rows = fresh
+        emit()
+      } finally { fetching = false; buffer = [] }
+    }
+
     const channel = supabase.channel("public:road_events")
       .on("postgres_changes", { event: "*", schema: "public", table: "road_events" },
-        () => void db.from("road_events").select("*").or(notExpiredOrClause())
-          .then(({ data, error }) => {
-            if (error) {
-              Sentry.captureException(new Error(error.message), {
-                tags: { op: 'subscribeToEvents.realtimeRefetch' },
-              })
-            }
-            onUpdate(((data ?? []) as any[]).map(toEvent))
-          }))
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (payload: any) => {
+          const p: RtPayload = { eventType: payload.eventType, new: payload.new, old: payload.old }
+          if (fetching) { buffer.push(p); return }
+          if (applyChange(rows, p, Date.now())) emit()
+        })
       .subscribe((status, err) => {
         // Ошибки самого realtime-канала (CHANNEL_ERROR/TIMED_OUT) не ловятся
-        // обычным try/catch вокруг подписки — нужен колбэк .subscribe() (см. ТЗ,
-        // аналогичная логика понадобится для usePresence, когда там появится
-        // реальный Supabase-канал вместо текущего мока).
+        // обычным try/catch вокруг подписки — нужен колбэк .subscribe().
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          broken = true
           Sentry.captureException(err ?? new Error(`road_events channel status: ${status}`), {
             tags: { op: 'subscribeToEvents.channel', status },
           })
+        } else if (status === "CLOSED") {
+          broken = true
+        } else if (status === "SUBSCRIBED" && broken) {
+          broken = false
+          void resync("reconnectFetch") // пока канал был оборван, изменения могли пройти мимо
         }
       })
-    return () => { void supabase.removeChannel(channel) }
+
+    void resync("initialFetch")
+    const resyncTimer = setInterval(() => void resync("periodicFetch"), RESYNC_MS)
+    const purgeTimer = setInterval(() => { if (!fetching && purgeExpired(rows, Date.now())) emit() }, PURGE_MS)
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastSync > VISIBLE_RESYNC_MIN_MS) void resync("visibleFetch")
+    }
+    document.addEventListener("visibilitychange", onVisible)
+
+    return () => {
+      disposed = true
+      clearInterval(resyncTimer); clearInterval(purgeTimer)
+      document.removeEventListener("visibilitychange", onVisible)
+      void supabase.removeChannel(channel)
+    }
   },
 }
