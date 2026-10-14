@@ -2,11 +2,12 @@
 // Вызывается из приложения (не DB-триггером):
 //   {action:'post', eventId}  — после создания события его автором: адрес (Nominatim, с кэшем) → сообщение в тему.
 //   {action:'sync'}           — удалить сообщения по скрытым/истёкшим событиям (идемпотентно, любой пользователь).
+// v9 (заход 80): post — только для вошедших через Telegram (не анонимных); область сверяется с координатами события (regionContains).
 // v7 (заход 72): сообщение уходит ТОЛЬКО в тему области события (REGION_THREADS); без области — не отправляется.
 // Удаление: клиент зовёт sync, и ещё раз в 30 с зовёт pg_cron (заголовок x-cron-secret, проверка через vault, SQL 0010).
 // Секреты: TELEGRAM_BOT_TOKEN (есть). Необязательный: TELEGRAM_CHAT_ID (-1004374945492).
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, REGION_THREADS, sanitizeClientAddress, sanitizeRegion, shortAddress } from './format.ts'
+import { buildExpiredMessage, buildMessage, canDelete, geoKey, isNotifyType, REGION_THREADS, regionContains, sanitizeClientAddress, sanitizeRegion, shortAddress } from './format.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -66,6 +67,8 @@ async function handlePost(db: Db, token: string, chatId: number, userId: string,
   if (!ev) return json({ error: 'event_not_found' }, 404)
   if (ev.author_id !== userId) return json({ error: 'not_author' }, 403)
   if (!isNotifyType(ev.type)) return json({ status: 'skipped_type' })
+  // Область пришла от клиента — сверяем с координатами события (грубые рамки), иначе подделкой можно писать в чужую тему.
+  if (!regionContains(region, ev.lat, ev.lng)) return json({ status: 'skipped_region_mismatch' })
   if (Date.now() - Date.parse(ev.created_at) > MAX_EVENT_AGE_MS) return json({ status: 'skipped_old' })
 
   const since = new Date(Date.now() - 60_000).toISOString()
@@ -172,6 +175,7 @@ Deno.serve(async (req: Request) => {
     if (!userId) return json({ error: 'unauthorized' }, 401)
 
     if (body.action === 'post' && typeof body.eventId === 'string') {
+      if (u.user?.is_anonymous) return json({ error: 'telegram_login_required' }, 403)
       return await handlePost(db, token, chatId, userId, body.eventId, sanitizeClientAddress(body.address), sanitizeRegion(body.region))
     }
     if (body.action === 'sync') return await handleSync(db, token)

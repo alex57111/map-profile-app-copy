@@ -104,6 +104,23 @@ export function sanitizeRegion(v: unknown): string | null {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(REGION_THREADS, v) ? v : null
 }
 
+/**
+ * Грубые рамки областей (с запасом ≈0,4°): серверная защита от подделки области клиентом.
+ * Это не точная граница — рамки соседних областей пересекаются; цель — отсечь явно чужие координаты.
+ */
+const REGION_BOX: Record<string, { lat: [number, number]; lng: [number, number] }> = {
+  'RU-ORL': { lat: [51.9, 54.0], lng: [34.4, 38.7] },
+  'RU-KLU': { lat: [52.8, 55.5], lng: [33.3, 37.6] },
+  'RU-KRS': { lat: [49.7, 52.8], lng: [34.4, 38.8] },
+  'RU-TUL': { lat: [52.8, 55.0], lng: [35.4, 39.2] },
+  'RU-BRY': { lat: [51.5, 54.4], lng: [30.9, 35.8] },
+}
+
+export function regionContains(code: string, lat: number, lng: number): boolean {
+  const b = REGION_BOX[code]
+  return !!b && lat >= b.lat[0] && lat <= b.lat[1] && lng >= b.lng[0] && lng <= b.lng[1]
+}
+
 export function buildMessage(type: NotifyType, address: string | null, lat: number, lng: number): string {
   const { icon, label } = LABELS[type]
   const where = address ? escapeHtml(address) : `${lat.toFixed(5)}, ${lng.toFixed(5)}`

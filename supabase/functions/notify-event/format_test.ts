@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 const assertEquals = (a: unknown, b: unknown) => assert.deepEqual(a, b)
-import { buildMessage, REGION_THREADS, sanitizeRegion, sanitizeClientAddress, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress } from './format.ts'
+import { buildMessage, REGION_THREADS, sanitizeRegion, sanitizeClientAddress, canDelete, escapeHtml, geoKey, isNotifyType, shortAddress, regionContains } from './format.ts'
 
 Deno.test('shortAddress: город + улица + дом', () => {
   assertEquals(shortAddress({ address: { road: 'улица Пушкина', house_number: '20', city: 'Орёл' } }), 'г. Орёл, ул. Пушкина, д. 20')
@@ -85,4 +85,17 @@ Deno.test('муниципальный округ везде сокращаетс
   assertEquals(sa({ town: 'Новомосковск', municipality: 'муниципальный округ Новомосковск', road: 'Комсомольское шоссе' }), 'Новомосковск (м.о. Новомосковск), Комсомольское шоссе')
   assertEquals(sa({ city: 'муниципальный округ Знаменский', road: 'Садовая улица' }), 'м.о. Знаменский, Садовая ул.')
   assertEquals(sa({ village: 'Вязки', municipality: 'Орловский муниципальный округ', road: 'Янтарная улица', house_number: '19' }), 'Вязки (Орловский м.о.), Янтарная ул., д. 19')
+})
+
+Deno.test('regionContains: центры городов в своих областях', () => {
+  assertEquals(regionContains('RU-ORL', 52.97, 36.06), true)
+  assertEquals(regionContains('RU-TUL', 54.19, 37.62), true)
+  assertEquals(regionContains('RU-KRS', 51.73, 36.19), true)
+  assertEquals(regionContains('RU-KLU', 54.51, 36.26), true)
+  assertEquals(regionContains('RU-BRY', 53.24, 34.36), true)
+})
+Deno.test('regionContains: чужие координаты отсекаются', () => {
+  assertEquals(regionContains('RU-ORL', 55.75, 37.62), false) // Москва
+  assertEquals(regionContains('RU-BRY', 52.97, 36.06), false) // Орёл не в Брянской
+  assertEquals(regionContains('XX', 52.97, 36.06), false)
 })

@@ -18,6 +18,9 @@ type AuthContextValue = AuthState & {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+// v2.48: в режиме Supabase вход только через Telegram; в mock-режиме (разработка) анонимный вход остаётся.
+const SUPABASE_STRICT = import.meta.env.VITE_USE_SUPABASE === 'true'
+
 interface Props { children: ReactNode }
 
 // Единственное место, где реально стартует анонимный вход (auth.getCurrentUser()/
@@ -39,6 +42,13 @@ export function AuthProvider({ children }: Props) {
         const tgUser = await auth.getCurrentUser().catch(() => null)
         if (tgUser) user = tgUser
       }
+      // v2.48: при работе с Supabase анонимный вход закрыт (сервер тоже отклоняет анонимов, SQL 0013).
+      // Нет входа через Telegram → «не авторизован» (экран-подсказка), старая анонимная сессия сбрасывается.
+      if (SUPABASE_STRICT && (!user || user.isAnonymous)) {
+        await auth.signOut().catch(() => {})
+        if (!cancelled) setState({ status: 'unauthenticated' })
+        return
+      }
       if (cancelled) return
       if (user) setState({ status: 'authenticated', user })
       else auth.signInAnonymous().then((u) => { if (!cancelled) setState({ status: 'authenticated', user: u }) })
@@ -54,6 +64,7 @@ export function AuthProvider({ children }: Props) {
   }, [auth])
 
   const signIn = async () => {
+    if (SUPABASE_STRICT) throw new Error('Вход только через Telegram')
     try {
       const user = await auth.signInAnonymous()
       setState({ status: 'authenticated', user })

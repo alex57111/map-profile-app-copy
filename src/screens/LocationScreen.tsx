@@ -492,6 +492,17 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
         </div>
       )}
 
+      {authStatus === 'unauthenticated' && (
+        // v2.48: без входа через Telegram приложение только для просмотра.
+        <div style={{
+          position: "absolute", left: 16, right: 16, bottom: 150, zIndex: 600,
+          padding: "10px 14px", borderRadius: 12, textAlign: "center",
+          backgroundColor: "rgba(26,26,26,0.92)", color: "#fff", fontSize: 14, fontWeight: 600,
+        }}>
+          Войдите через Telegram: откройте приложение из бота
+        </div>
+      )}
+
       <AddEventSheet
         coords={addSheetOpen ? pendingCoords : null}
         userHeading={gps.position?.heading}
