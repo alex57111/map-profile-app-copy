@@ -20,7 +20,8 @@ export function ProfileScreen() {
   // запроса (см. handleBecomeAdmin ниже).
   const [adminPassword, setAdminPassword] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
-  const [adminError, setAdminError] = useState<string | null>(null)
+  // v2.50: при неверном пароле ошибка не показывается — кнопка просто выглядит неактивной, пока не начнут вводить заново.
+  const [adminFailed, setAdminFailed] = useState(false)
   const [adminLoading, setAdminLoading] = useState(false)
 
   const user = auth.status === 'authenticated' ? auth.user : null
@@ -52,7 +53,7 @@ export function ProfileScreen() {
   async function handleBecomeAdmin() {
     if (!adminPassword || adminLoading) return
     setAdminLoading(true)
-    setAdminError(null)
+    setAdminFailed(false)
     // Пароль читаем в локальную переменную и сразу чистим поле/стейт —
     // нигде, кроме этого запроса, значение не сохраняется (ни в
     // localStorage, ни в контексте auth).
@@ -62,17 +63,8 @@ export function ProfileScreen() {
       await auth.becomeAdmin(pwd)
       setIsAdmin(true)
     } catch (e) {
-      // become_admin() намеренно бросает одну и ту же ошибку и на
-      // "Not authenticated", и на неверный пароль (см. schema.sql) —
-      // в норме детали не показываем, только общее сообщение.
-      //
-      // TEMP DIAG (2026-07-14): временно показываем реальный e.message,
-      // чтобы Alex видел настоящий текст ошибки от RPC без DevTools —
-      // ⚠️ ВРЕМЕННО, откатить на общий текст после диагностики (см.
-      // AGENT_LOG.md). Fallback на прежний общий текст, если message пуст.
-      const fallback = lang === "ru" ? "Не удалось войти как админ — проверьте пароль" : "Failed to log in as admin — check the password"
-      const raw = e instanceof Error ? e.message : String(e)
-      setAdminError(raw && raw.trim() ? `TEMP DIAG: ${raw}` : fallback)
+      // Причину (неверный пароль / нет входа) намеренно не показываем и не логируем.
+      setAdminFailed(true)
     } finally {
       setAdminLoading(false)
     }
@@ -111,17 +103,11 @@ export function ProfileScreen() {
                 </div>
               ) : (
                 <>
-                  <div style={{ fontSize: FONT.md, color: textPrimary, fontWeight: 700 }}>{user?.displayName ?? "Водитель"}</div>
-                  <div style={{ fontSize: FONT.xs, color: textSecond, marginTop: 2 }}>{user?.isAnonymous ? t("anon") : user?.phone ?? ""}</div>
+                  <div style={{ fontSize: FONT.md, color: textPrimary, fontWeight: 700 }}>{lang === "ru" ? "Анонимный пользователь" : "Anonymous user"}</div>
+                  <div style={{ fontSize: FONT.xs, color: textSecond, marginTop: 2 }}>{user?.phone ?? ""}</div>
                 </>
               )}
             </div>
-            {!editing && (
-              <button onClick={() => { setName(user?.displayName ?? ""); setEditing(true) }}
-                style={{ padding: "8px 14px", backgroundColor: isDark ? COLORS.bgElevated : "#EBEBEB", color: textSecond, border: `1px solid ${border}`, borderRadius: RADIUS.md, fontSize: FONT.xs, cursor: "pointer" }}>
-                {t("edit")}
-              </button>
-            )}
           </div>
 
           <p style={{ fontSize: FONT.xs, color: textSecond, marginBottom: SPACING.xs, letterSpacing: 0.6, fontWeight: 600 }}>{t("settings").toUpperCase()}</p>
@@ -158,7 +144,6 @@ export function ProfileScreen() {
             <Row label={t("voice")} value={t("on")} textPrimary={textPrimary} textSecond={textSecond} border={border} last />
           </div>
 
-          <p style={{ fontSize: FONT.xs, color: textSecond, marginBottom: SPACING.xs, marginTop: SPACING.md, letterSpacing: 0.6, fontWeight: 600 }}>{lang === "ru" ? "АДМИН-РЕЖИМ" : "ADMIN MODE"}</p>
           <div style={{ backgroundColor: cardBg, border: `1px solid ${border}`, borderRadius: RADIUS.lg, padding: SPACING.md }}>
             {isAdmin ? (
               <div style={{ display: "flex", alignItems: "center", gap: SPACING.xs, fontSize: FONT.base, color: textPrimary }}>
@@ -178,20 +163,18 @@ export function ProfileScreen() {
                     type="password"
                     autoComplete="off"
                     value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
+                    onChange={(e) => { setAdminPassword(e.target.value); setAdminFailed(false) }}
                     onKeyDown={(e) => { if (e.key === "Enter") void handleBecomeAdmin() }}
-                    placeholder={lang === "ru" ? "Пароль админа" : "Admin password"}
                     style={{ flex: 1, padding: "8px 10px", backgroundColor: isDark ? COLORS.bgElevated : "#EBEBEB", border: `1px solid ${border}`, borderRadius: RADIUS.sm, color: textPrimary, fontSize: 16, outline: "none" }}
                   />
                   <button
                     onClick={() => void handleBecomeAdmin()}
-                    disabled={adminLoading || !adminPassword}
-                    style={{ padding: "8px 14px", backgroundColor: COLORS.accent, color: "#F0F0F0", border: "none", borderRadius: RADIUS.sm, fontSize: FONT.xs, fontWeight: 600, cursor: adminLoading || !adminPassword ? "default" : "pointer", opacity: adminLoading || !adminPassword ? 0.6 : 1, whiteSpace: "nowrap" }}
+                    disabled={adminLoading || !adminPassword || adminFailed}
+                    style={{ padding: "8px 14px", backgroundColor: COLORS.accent, color: "#F0F0F0", border: "none", borderRadius: RADIUS.sm, fontSize: FONT.xs, fontWeight: 600, cursor: adminLoading || !adminPassword || adminFailed ? "default" : "pointer", opacity: adminLoading || !adminPassword || adminFailed ? 0.6 : 1, whiteSpace: "nowrap" }}
                   >
-                    {adminLoading ? (lang === "ru" ? "..." : "...") : (lang === "ru" ? "Войти как админ" : "Log in as admin")}
+                    {adminLoading ? (lang === "ru" ? "..." : "...") : "GO"}
                   </button>
                 </div>
-                {adminError && <div style={{ fontSize: FONT.xs, color: "#EF4444", marginTop: SPACING.xs }}>{adminError}</div>}
               </>
             )}
           </div>
