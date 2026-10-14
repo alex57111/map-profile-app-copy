@@ -162,8 +162,7 @@ export function ProfileScreen() {
           <div style={{ backgroundColor: cardBg, border: `1px solid ${border}`, borderRadius: RADIUS.lg, padding: SPACING.md }}>
             {isAdmin ? (
               <div style={{ display: "flex", alignItems: "center", gap: SPACING.xs, fontSize: FONT.base, color: textPrimary }}>
-                <span>🛡️</span>
-                <span style={{ flex: 1 }}>{lang === "ru" ? "Вы вошли как админ: 1 голос «нет» убирает событие" : "Logged in as admin: 1 “no” vote removes an event"}</span>
+                <span style={{ flex: 1, fontWeight: 700, letterSpacing: 0.6 }}>{lang === "ru" ? "АДМИН" : "ADMIN"}</span>
                 <button
                   onClick={() => void handleLeaveAdmin()}
                   disabled={adminLoading}
