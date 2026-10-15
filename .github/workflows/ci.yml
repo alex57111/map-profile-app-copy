@@ -20,6 +20,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run build
       - run: node --experimental-strip-types scripts/eventsMerge.test.ts
+      - run: node --experimental-strip-types scripts/addressParity.test.ts
 
   edge-functions:
     runs-on: ubuntu-latest
