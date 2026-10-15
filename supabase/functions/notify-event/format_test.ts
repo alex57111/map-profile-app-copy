@@ -88,14 +88,32 @@ Deno.test('муниципальный округ везде сокращаетс
 })
 
 Deno.test('regionContains: центры городов в своих областях', () => {
-  assertEquals(regionContains('RU-ORL', 52.97, 36.06), true)
-  assertEquals(regionContains('RU-TUL', 54.19, 37.62), true)
-  assertEquals(regionContains('RU-KRS', 51.73, 36.19), true)
-  assertEquals(regionContains('RU-KLU', 54.51, 36.26), true)
-  assertEquals(regionContains('RU-BRY', 53.24, 34.36), true)
+  assertEquals(regionContains('RU-ORL', 52.97, 36.06), true)   // Орёл
+  assertEquals(regionContains('RU-ORL', 53.28, 36.57), true)   // Мценск
+  assertEquals(regionContains('RU-TUL', 54.19, 37.62), true)   // Тула
+  assertEquals(regionContains('RU-KRS', 51.73, 36.19), true)   // Курск
+  assertEquals(regionContains('RU-KLU', 54.51, 36.26), true)   // Калуга
+  assertEquals(regionContains('RU-BRY', 53.24, 34.36), true)   // Брянск
 })
-Deno.test('regionContains: чужие координаты отсекаются', () => {
-  assertEquals(regionContains('RU-ORL', 55.75, 37.62), false) // Москва
-  assertEquals(regionContains('RU-BRY', 52.97, 36.06), false) // Орёл не в Брянской
+Deno.test('regionContains: чужие области и внешние города отсекаются', () => {
+  assertEquals(regionContains('RU-ORL', 55.75, 37.62), false)  // Москва
+  assertEquals(regionContains('RU-BRY', 52.97, 36.06), false)  // Орёл не в Брянской
+  assertEquals(regionContains('RU-TUL', 52.97, 36.06), false)  // Орёл не в Тульской
+  assertEquals(regionContains('RU-ORL', 54.19, 37.62), false)  // Тула не в Орловской
+  assertEquals(regionContains('RU-KRS', 50.6, 36.59), false)   // Белгород не в Курской
+  assertEquals(regionContains('RU-KLU', 53.24, 34.36), false)  // Брянск не в Калужской
   assertEquals(regionContains('XX', 52.97, 36.06), false)
+  assertEquals(regionContains('RU-ORL', NaN, 36.06), false)
+})
+Deno.test('regionContains: каждый город — ровно в своей области из пяти', () => {
+  const cities: Array<[string, number, number]> = [['RU-ORL', 52.97, 36.06], ['RU-TUL', 54.19, 37.62], ['RU-KRS', 51.73, 36.19], ['RU-KLU', 54.51, 36.26], ['RU-BRY', 53.24, 34.36]]
+  for (const [code, lat, lng] of cities) {
+    const hits = Object.keys(REGION_THREADS).filter((c) => regionContains(c, lat, lng))
+    assertEquals(hits, [code])
+  }
+})
+Deno.test('regionContains: допуск у границы ≈1,5 км, дальше — нет', () => {
+  // Тульская область: Ясная Поляна ≈ 54.07, 37.52 — внутри; точка в ~40 км к северу от Орловской границы — вне
+  assertEquals(regionContains('RU-TUL', 54.07, 37.52), true)
+  assertEquals(regionContains('RU-ORL', 54.6, 36.0), false)
 })

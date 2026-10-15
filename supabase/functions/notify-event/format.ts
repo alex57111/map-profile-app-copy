@@ -1,4 +1,5 @@
 // Чистые функции для notify-event (без сети и БД — тестируются отдельно).
+import { REGION_POLYGONS } from './regions.ts'
 
 export const NOTIFY_TYPES = ['camera', 'police', 'accident', 'repair', 'danger'] as const
 export type NotifyType = typeof NOTIFY_TYPES[number]
@@ -104,21 +105,42 @@ export function sanitizeRegion(v: unknown): string | null {
   return typeof v === 'string' && Object.prototype.hasOwnProperty.call(REGION_THREADS, v) ? v : null
 }
 
-/**
- * Грубые рамки областей (с запасом ≈0,4°): серверная защита от подделки области клиентом.
- * Это не точная граница — рамки соседних областей пересекаются; цель — отсечь явно чужие координаты.
- */
-const REGION_BOX: Record<string, { lat: [number, number]; lng: [number, number] }> = {
-  'RU-ORL': { lat: [51.9, 54.0], lng: [34.4, 38.7] },
-  'RU-KLU': { lat: [52.8, 55.5], lng: [33.3, 37.6] },
-  'RU-KRS': { lat: [49.7, 52.8], lng: [34.4, 38.8] },
-  'RU-TUL': { lat: [52.8, 55.0], lng: [35.4, 39.2] },
-  'RU-BRY': { lat: [51.5, 54.4], lng: [30.9, 35.8] },
+// Область события проверяется по настоящим границам (regions.ts, Natural Earth, упрощено до ~400 м) с допуском у границы:
+// точка внутри контура ИЛИ не дальше EDGE_TOLERANCE_KM от него (погрешность упрощения и расхождение с границами OSM у телефона автора).
+const EDGE_TOLERANCE_KM = 1.5
+
+function inRing(lng: number, lat: number, ring: Array<[number, number]>): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]
+    const [xj, yj] = ring[j]
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/** Расстояние от точки до отрезка, км (локальная плоская аппроксимация — достаточна на единицах километров). */
+function distToSegmentKm(lng: number, lat: number, a: [number, number], b: [number, number]): number {
+  const kx = 111.32 * Math.cos((lat * Math.PI) / 180)
+  const ky = 111.32
+  const px = (lng - a[0]) * kx, py = (lat - a[1]) * ky
+  const dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky
+  const len2 = dx * dx + dy * dy
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2))
+  return Math.hypot(px - t * dx, py - t * dy)
 }
 
 export function regionContains(code: string, lat: number, lng: number): boolean {
-  const b = REGION_BOX[code]
-  return !!b && lat >= b.lat[0] && lat <= b.lat[1] && lng >= b.lng[0] && lng <= b.lng[1]
+  const rings = Object.prototype.hasOwnProperty.call(REGION_POLYGONS, code) ? REGION_POLYGONS[code] : null
+  if (!rings || !Number.isFinite(lat) || !Number.isFinite(lng)) return false
+  const [outer, ...holes] = rings
+  if (inRing(lng, lat, outer) && !holes.some((h) => inRing(lng, lat, h))) return true
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      if (distToSegmentKm(lng, lat, ring[j], ring[i]) <= EDGE_TOLERANCE_KM) return true
+    }
+  }
+  return false
 }
 
 export function buildMessage(type: NotifyType, address: string | null, lat: number, lng: number): string {

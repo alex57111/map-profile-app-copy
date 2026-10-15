@@ -2,6 +2,7 @@
 // Вызывается из приложения (не DB-триггером):
 //   {action:'post', eventId}  — после создания события его автором: адрес (Nominatim, с кэшем) → сообщение в тему.
 //   {action:'sync'}           — удалить сообщения по скрытым/истёкшим событиям (идемпотентно, любой пользователь).
+// v10 (заход 86): regionContains проверяет по настоящим границам областей (regions.ts), а не по рамкам.
 // v9 (заход 80): post — только для вошедших через Telegram (не анонимных); область сверяется с координатами события (regionContains).
 // v7 (заход 72): сообщение уходит ТОЛЬКО в тему области события (REGION_THREADS); без области — не отправляется.
 // Удаление: клиент зовёт sync, и ещё раз в 30 с зовёт pg_cron (заголовок x-cron-secret, проверка через vault, SQL 0010).
@@ -67,7 +68,7 @@ async function handlePost(db: Db, token: string, chatId: number, userId: string,
   if (!ev) return json({ error: 'event_not_found' }, 404)
   if (ev.author_id !== userId) return json({ error: 'not_author' }, 403)
   if (!isNotifyType(ev.type)) return json({ status: 'skipped_type' })
-  // Область пришла от клиента — сверяем с координатами события (грубые рамки), иначе подделкой можно писать в чужую тему.
+  // Область пришла от клиента — сверяем с координатами события (по границам области, regions.ts), иначе подделкой можно писать в чужую тему.
   if (!regionContains(region, ev.lat, ev.lng)) return json({ status: 'skipped_region_mismatch' })
   if (Date.now() - Date.parse(ev.created_at) > MAX_EVENT_AGE_MS) return json({ status: 'skipped_old' })
 
