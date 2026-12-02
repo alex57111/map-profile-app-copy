@@ -8,7 +8,9 @@
 работающий Cloudflare Pages/Capacitor продакшен. Если это читается в
 оригинальном `map-profile-app` — актуальный статус смотри в `-copy`.
 
-Текущий блок (заход 67): автоматизация — `npm run verify` (tsc + тесты + build) как единый гейт в CI, `CLAUDE.md`, хуки `.claude/` (tsc после правок, блок .env / пуша в main / оригинала), workflow `claude.yml` (@claude → ветка → PR; нужен секрет ANTHROPIC_API_KEY). `.env*` добавлены в .gitignore. Не проверено на живом запуске @claude.
+Текущий блок (заход 68): тесты логики оповещений без изменения кода приложения — `scripts/haversine.test.ts` (расстояние, азимут, eventsAhead), `gpsQuality.test.ts`, `autoZoom.test.ts`; `npm test` теперь сам подхватывает все `scripts/*.test.ts` (`scripts/run-tests.mjs`). Найден баг: `normAngle` в `src/engines/haversine.ts` не нормализует разницу < -180°, события у перехода через север (курс 331–359°) не оповещают; оформлено как `todo`-тесты, исправление отдельным PR после подтверждения Alex.
+
+Предыдущий блок (заход 67): автоматизация — `npm run verify` (tsc + тесты + build) как единый гейт в CI, `CLAUDE.md`, хуки `.claude/` (tsc после правок, блок .env / пуша в main / оригинала), workflow `claude.yml` (@claude → ветка → PR; нужен секрет ANTHROPIC_API_KEY). `.env*` добавлены в .gitignore. Не проверено на живом запуске @claude.
 
 Предыдущий блок (заход 66): ускорение карты и бот в группу (кэш тайлов → бот → привязка к дороге → PMTiles Орёл).
 
