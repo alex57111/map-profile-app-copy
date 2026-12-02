@@ -10,7 +10,10 @@
     "dev": "vite",
     "build": "vite build",
     "build:cf": "vite build && node scripts/upload-sourcemaps.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types scripts/eventsMerge.test.ts && node --experimental-strip-types scripts/addressParity.test.ts",
+    "verify": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.1",
