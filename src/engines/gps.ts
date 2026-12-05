@@ -1,4 +1,5 @@
 import type { GPSPosition, GPSStatus } from '../types/geo'
+import { TravelHeadingTracker } from './travelHeading'
 import { isInsideTelegram, hasTelegramLocationManager, getTelegramLocation, getTelegramWebApp, type TelegramLocationData } from '../lib/telegram'
 
 export type GPSCallback = (pos: GPSPosition) => void
@@ -14,7 +15,8 @@ interface GPSEngineOptions {
   // Заход 46: «пульс» — вызывается на КАЖДЫЙ валидный сырой фикс (даже если
   // позиция отфильтрована как неподвижная/неточная). Нужен для индикатора
   // качества связи: по нему видно, что GPS жив, хотя position не менялась.
-  onHeartbeat?: (hb: { at: number; accuracy: number }) => void
+  onHeartbeat?: (hb: { at: number; accuracy: number; travelHeading: number | null }) => void
+  onTravelHeadingReset?: () => void
 }
 
 interface KalmanState { lat: number; lng: number; variance: number }
@@ -89,6 +91,7 @@ export class GPSEngine {
   private stopped = false
   private kalman: KalmanState | null = null
   private headingSmoother = new HeadingSmootherImpl(5)
+  private travelHeadingTracker = new TravelHeadingTracker()
   private lastEmitTime = 0
   private lastEmitLat = 0
   private lastEmitLng = 0
@@ -141,6 +144,8 @@ export class GPSEngine {
     this.lastEmitTime = 0
     this.lastGoodAt = 0
     this.headingSmoother.reset()
+    this.travelHeadingTracker.reset()
+    this.opts.onTravelHeadingReset?.()
   }
 
   private async pollTelegram(): Promise<void> {
@@ -225,6 +230,7 @@ export class GPSEngine {
     try { getTelegramWebApp()?.offEvent('activated', this.onResume) } catch { /* ignore */ }
     this.kalman = null
     this.headingSmoother.reset()
+    this.travelHeadingTracker.reset()
   }
 
   private handleTelegramFix(data: TelegramLocationData): void {
@@ -254,29 +260,39 @@ export class GPSEngine {
     const accuracy = Number.isFinite(fix.accuracy) && fix.accuracy > 0 ? fix.accuracy : 30
 
     const now = Date.now()
+    const reportHeartbeat = (travelHeading: number | null) => {
+      this.opts.onHeartbeat({ at: now, accuracy, travelHeading })
+    }
     this.lastRawAt = now
     this.staleReported = false
-    this.opts.onHeartbeat({ at: now, accuracy })
 
-    // Точность: раньше любой фикс >100 м резался насовсем — в городе/в
-    // помещении позиция так и не появлялась. Теперь неточный фикс принимается,
-    // пока точного ещё не было; точные потом уточняют его.
-    if (accuracy > COARSE_ACC_M) return
-    if (accuracy > GOOD_ACC_M && now - this.lastGoodAt < GOOD_WINDOW_MS) return
+    // Точность: неточные фиксы не должны сохранять старое направление.
+    if (accuracy > COARSE_ACC_M) {
+      this.travelHeadingTracker.reset()
+      reportHeartbeat(null)
+      return
+    }
+    if (accuracy > GOOD_ACC_M && now - this.lastGoodAt < GOOD_WINDOW_MS) {
+      this.travelHeadingTracker.update({
+        lat: latitude, lng: longitude, accuracy, timestamp: now, heading, speed,
+      })
+      reportHeartbeat(null)
+      return
+    }
     if (accuracy <= GOOD_ACC_M) this.lastGoodAt = now
 
     // Долгая пауза (тоннель, сон) — начинаем с чистого листа.
     if (this.lastEmitTime > 0 && now - this.lastEmitTime > GAP_RESET_MS) this.resetFilters()
 
-    // Фильтр «прыжков». Раньше после ОДНОГО прыжка >500 м от первой (возможно
-    // плохой) точки все дальнейшие фиксы отбрасывались навсегда. Теперь порог
-    // растёт со временем, а после нескольких подряд «прыжков» новая точка
-    // принимается как истинная.
+    // Фильтр «прыжков». Направление также сбрасывается, чтобы не строить курс
+    // через отброшенный скачок координат.
     if (this.lastEmitTime > 0) {
       const jump = haversineMetres(this.lastEmitLat, this.lastEmitLng, latitude, longitude)
       const dt = (now - this.lastEmitTime) / 1000
       if (jump > Math.max(500, MAX_SPEED_MS * dt)) {
         this.jumpRejects++
+        this.travelHeadingTracker.reset()
+        reportHeartbeat(null)
         if (this.jumpRejects < MAX_JUMP_REJECTS) return
         this.kalman = null
       }
@@ -285,6 +301,19 @@ export class GPSEngine {
 
     if (!this.kalman) this.kalman = { lat: latitude, lng: longitude, variance: accuracy * accuracy }
     this.kalman = kalmanUpdate(this.kalman, latitude, longitude, accuracy)
+
+    // Обновляем направление на каждом пригодном GPS-фиксе, а не только когда
+    // координата проходит UI-фильтр движения. Поэтому остановка тоже очищает курс.
+    const travelHeading = this.travelHeadingTracker.update({
+      lat: this.kalman.lat,
+      lng: this.kalman.lng,
+      accuracy,
+      timestamp: now,
+      heading,
+      speed,
+    })
+    reportHeartbeat(travelHeading)
+
     if (now - this.lastEmitTime < this.opts.minIntervalMs) return
     const dist = haversineMetres(this.lastEmitLat, this.lastEmitLng, this.kalman.lat, this.kalman.lng)
     if (this.lastEmitTime > 0 && dist < this.opts.minDistanceM) return
@@ -293,6 +322,7 @@ export class GPSEngine {
     const smoothHeading = this.headingSmoother.push(rawHeading)
     const pos: GPSPosition = {
       lat: this.kalman.lat, lng: this.kalman.lng, heading: smoothHeading,
+      travelHeading,
       speed: speed != null && Number.isFinite(speed) && speed >= 0 ? speed : 0,
       accuracy, timestamp: now,
     }
