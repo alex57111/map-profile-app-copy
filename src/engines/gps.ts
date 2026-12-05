@@ -239,7 +239,10 @@ export class GPSEngine {
       latitude: data.latitude,
       longitude: data.longitude,
       accuracy: data.horizontal_accuracy ?? 30,
-      heading: data.course ?? null,
+      // Telegram course is trusted only when it also reports measured horizontal accuracy.
+      heading: data.horizontal_accuracy != null && Number.isFinite(data.horizontal_accuracy) && data.horizontal_accuracy > 0
+        ? data.course ?? null
+        : null,
       speed: data.speed ?? null,
     })
   }
