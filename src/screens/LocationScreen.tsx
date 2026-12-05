@@ -64,7 +64,12 @@ interface LocationScreenProps {
 
 export function LocationScreen({ authStatus }: LocationScreenProps) {
   const gps = useGPS()
-  const gpsQualityNow = gpsQuality(gps, Date.now())
+  const [gpsClock, setGpsClock] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setGpsClock(Date.now()), 1_000)
+    return () => clearInterval(id)
+  }, [])
+  const gpsQualityNow = gpsQuality(gps, gpsClock)
   const goodPosition = gpsQualityNow === 'good' ? gps.position : null
   const visibleGpsPosition = gpsQualityNow === 'none' ? null : gps.position
   const mapRef = useRef<L.Map | null>(null)
