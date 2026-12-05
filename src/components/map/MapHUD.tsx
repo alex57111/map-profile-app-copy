@@ -6,7 +6,7 @@ import { useDraggable } from '../../hooks/useDraggable'
 import { EVENT_TYPE_CONFIG } from '../../types/event'
 import { COUNTED_TYPES, type EventCounts } from '../../hooks/useNearbyEventCounts'
 import { gpsQuality, type GpsQuality } from '../../engines/gpsQuality'
-import type { OsmCameraLoadStatus } from '../../hooks/useOsmCameras'
+import type { OsmStageLoadStatus } from '../../types/osm'
 
 // Заход 53: onlineCount — число пользователей онлайн; передаётся только админу
 // (у остальных undefined/null — счётчик не показывается).
@@ -14,7 +14,8 @@ interface Props {
   gps: GPSState
   counts: EventCounts | null
   onlineCount?: number | null
-  cameraStatus?: OsmCameraLoadStatus
+  cameraStatus?: OsmStageLoadStatus
+  zoneStatus?: OsmStageLoadStatus
 }
 
 // Заход 46: цвет всей плашки = качество связи GPS (gpsQuality): зелёный —
@@ -37,7 +38,7 @@ type Dock = 'left' | 'right' | null
 interface HudPlace { x: number; y: number; dock: Dock }
 let hudPlace: HudPlace | null = null // null = стандартное место: вверху по центру
 
-export function MapHUD({ gps, counts, onlineCount, cameraStatus }: Props) {
+export function MapHUD({ gps, counts, onlineCount, cameraStatus, zoneStatus }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlaceState] = useState<HudPlace | null>(hudPlace)
   const setPlace = (p: HudPlace | null) => { hudPlace = p; setPlaceState(p) }
@@ -123,6 +124,12 @@ export function MapHUD({ gps, counts, onlineCount, cameraStatus }: Props) {
       )}
       {cameraStatus?.firstStage === 'error' && (
         <span title="Не удалось загрузить камеры в радиусе 1 км">⚠️ камеры 1 км</span>
+      )}
+      {zoneStatus?.firstStage === 'loading' && (
+        <span title="Загружаются зоны средней скорости в радиусе 1 км">⏳ зоны 1 км</span>
+      )}
+      {zoneStatus?.firstStage === 'error' && (
+        <span title="Не удалось загрузить зоны средней скорости в радиусе 1 км">⚠️ зоны 1 км</span>
       )}
       {quality === 'none' && <span style={{ fontWeight: 800 }}>нет связи</span>}
     </div>

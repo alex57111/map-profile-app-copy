@@ -3,20 +3,16 @@ import type { Coords } from "../types/geo"
 import { haversineMetres } from "../engines/haversine"
 import {
   buildOsmCameraStageQuery,
-  OSM_CAMERA_FETCH_STAGES_KM,
-  OSM_CAMERA_MAX_RADIUS_M,
-  OSM_CAMERA_RELOAD_DISTANCE_M,
+  OSM_GEO_FETCH_STAGES_KM,
+  OSM_GEO_MAX_RADIUS_M,
+  OSM_GEO_RELOAD_DISTANCE_M,
   parseOsmCameraResponse,
   type OsmCamera,
 } from "../engines/osmCameraStages"
+import type { OsmStageLoadStatus } from "../types/osm"
 import { Sentry } from "../lib/sentry"
 
 export type { OsmCamera } from "../engines/osmCameraStages"
-
-export interface OsmCameraLoadStatus {
-  firstStage: "idle" | "loading" | "ready" | "error"
-  completedRadiusKm: number
-}
 
 const cache = new Map<string, { cameras: OsmCamera[]; ts: number }>()
 const CACHE_TTL_MS = 5 * 60_000
@@ -86,7 +82,7 @@ function mergeCameras(
 ): OsmCamera[] {
   const byId = new Map<string, OsmCamera>()
   for (const camera of [...existing, ...incoming]) {
-    if (haversineMetres(center.lat, center.lng, camera.lat, camera.lng) <= OSM_CAMERA_MAX_RADIUS_M) {
+    if (haversineMetres(center.lat, center.lng, camera.lat, camera.lng) <= OSM_GEO_MAX_RADIUS_M) {
       byId.set(camera.id, camera)
     }
   }
@@ -95,7 +91,7 @@ function mergeCameras(
 
 export function useOsmCameras(
   position: Coords | null,
-  onStatus?: (status: OsmCameraLoadStatus) => void,
+  onStatus?: (status: OsmStageLoadStatus) => void,
 ): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
   const statusCallbackRef = useRef(onStatus)
@@ -116,7 +112,7 @@ export function useOsmCameras(
     if (
       previousCenter &&
       haversineMetres(previousCenter.lat, previousCenter.lng, position.lat, position.lng) <
-        OSM_CAMERA_RELOAD_DISTANCE_M
+        OSM_GEO_RELOAD_DISTANCE_M
     ) return
 
     activeRequestRef.current?.controller.abort()
@@ -133,7 +129,7 @@ export function useOsmCameras(
       let accumulated: OsmCamera[] = []
       let previousRadiusKm = 0
 
-      for (const radiusKm of OSM_CAMERA_FETCH_STAGES_KM) {
+      for (const radiusKm of OSM_GEO_FETCH_STAGES_KM) {
         if (!isCurrent()) return
 
         const key = stageCacheKey(center.lat, center.lng, previousRadiusKm, radiusKm)

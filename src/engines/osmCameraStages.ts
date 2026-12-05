@@ -8,9 +8,14 @@ export interface OsmCamera {
   name?: string
 }
 
-export const OSM_CAMERA_FETCH_STAGES_KM = [1, 5, 9, 19, 29, 39, 49, 50] as const
-export const OSM_CAMERA_RELOAD_DISTANCE_M = 5_000
-export const OSM_CAMERA_MAX_RADIUS_M = 50_000
+export const OSM_GEO_FETCH_STAGES_KM = [1, 5, 9, 19, 29, 39, 49, 50] as const
+export const OSM_GEO_RELOAD_DISTANCE_M = 5_000
+export const OSM_GEO_MAX_RADIUS_M = 50_000
+
+// Backwards-compatible names for the camera-specific callers.
+export const OSM_CAMERA_FETCH_STAGES_KM = OSM_GEO_FETCH_STAGES_KM
+export const OSM_CAMERA_RELOAD_DISTANCE_M = OSM_GEO_RELOAD_DISTANCE_M
+export const OSM_CAMERA_MAX_RADIUS_M = OSM_GEO_MAX_RADIUS_M
 
 const CAMERA_SELECTORS = [
   'node["highway"="speed_camera"]',
