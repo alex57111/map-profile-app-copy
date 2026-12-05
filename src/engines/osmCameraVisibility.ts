@@ -1,4 +1,4 @@
-import { haversineMetres } from "./haversine"
+import { haversineMetres } from "./haversine.ts"
 
 export interface OsmCameraPoint {
   id: string
@@ -36,7 +36,7 @@ export function updateOsmCameraVisibility<T extends OsmCameraPoint>(
       approached.add(camera.id)
     } else if (approached.has(camera.id)) {
       // После приближения к камере она скрывается при удалении более чем на 50 м.
-      // Состояние passed сохраняется в рамках жизни экрана и не мигает от GPS-шuma.
+      // Состояние passed сохраняется в рамках жизни экрана и не мигает от GPS-шума.
       passed.add(camera.id)
       continue
     }
