@@ -13,6 +13,11 @@ import { Sentry } from "../lib/sentry"
 
 export type { OsmCamera } from "../engines/osmCameraStages"
 
+export interface OsmCameraLoadStatus {
+  firstStage: "idle" | "loading" | "ready" | "error"
+  completedRadiusKm: number
+}
+
 const cache = new Map<string, { cameras: OsmCamera[]; ts: number }>()
 const CACHE_TTL_MS = 5 * 60_000
 const CACHE_MAX_ENTRIES = 128
@@ -88,8 +93,13 @@ function mergeCameras(
   return Array.from(byId.values())
 }
 
-export function useOsmCameras(position: Coords | null): OsmCamera[] {
+export function useOsmCameras(
+  position: Coords | null,
+  onStatus?: (status: OsmCameraLoadStatus) => void,
+): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
+  const statusCallbackRef = useRef(onStatus)
+  statusCallbackRef.current = onStatus
   const activeRequestRef = useRef<{ controller: AbortController; center: Coords } | null>(null)
   const lastCenterRef = useRef<Coords | null>(null)
 
@@ -98,6 +108,7 @@ export function useOsmCameras(position: Coords | null): OsmCamera[] {
       activeRequestRef.current?.controller.abort()
       activeRequestRef.current = null
       lastCenterRef.current = null
+      statusCallbackRef.current?.({ firstStage: "idle", completedRadiusKm: 0 })
       return
     }
 
@@ -114,6 +125,7 @@ export function useOsmCameras(position: Coords | null): OsmCamera[] {
     const request = { controller, center }
     activeRequestRef.current = request
     lastCenterRef.current = center
+    statusCallbackRef.current?.({ firstStage: "loading", completedRadiusKm: 0 })
 
     const isCurrent = () => activeRequestRef.current === request && !controller.signal.aborted
 
@@ -148,6 +160,10 @@ export function useOsmCameras(position: Coords | null): OsmCamera[] {
             })
             // An error is not an empty successful result. Stop this sequence;
             // a later trusted GPS position can start a fresh attempt.
+            statusCallbackRef.current?.({
+              firstStage: previousRadiusKm === 0 ? "error" : "ready",
+              completedRadiusKm: previousRadiusKm,
+            })
             return
           }
           if (!isCurrent()) return
@@ -157,6 +173,10 @@ export function useOsmCameras(position: Coords | null): OsmCamera[] {
         accumulated = mergeCameras(accumulated, stageCameras, center)
         setCameras((current) => mergeCameras(current, accumulated, center))
         previousRadiusKm = radiusKm
+        statusCallbackRef.current?.({
+          firstStage: "ready",
+          completedRadiusKm: radiusKm,
+        })
       }
     }
 

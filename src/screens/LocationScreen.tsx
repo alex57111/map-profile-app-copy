@@ -37,7 +37,7 @@ import { useAverageSpeedZone } from "../hooks/useAverageSpeedZone"
 import { useWakeLock } from "../hooks/useWakeLock"
 import { getTrackLocation, getKeepScreenOn, getZoomOffset } from "../lib/settings"
 import { autoZoom } from "../engines/autoZoom"
-import { useOsmCameras } from "../hooks/useOsmCameras"
+import { useOsmCameras, type OsmCameraLoadStatus } from "../hooks/useOsmCameras"
 import { useVisibleOsmCameras } from "../hooks/useVisibleOsmCameras"
 import { useOsmSpeedZones } from "../hooks/useOsmSpeedZones"
 import { LocationPermissionGate } from "../components/map/LocationPermissionGate"
@@ -144,7 +144,11 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const alerts = proximity.failed ? legacy.alerts : proximity.alerts
   const dismiss = proximity.failed ? legacy.dismiss : proximity.dismiss
   const speedLimit = useSpeedLimit(goodPosition)
-  const osmCameras = useOsmCameras(goodPosition)
+  const [cameraLoadStatus, setCameraLoadStatus] = useState<OsmCameraLoadStatus>({
+    firstStage: "idle",
+    completedRadiusKm: 0,
+  })
+  const osmCameras = useOsmCameras(goodPosition, setCameraLoadStatus)
   const visibleOsmCameras = useVisibleOsmCameras(osmCameras, goodPosition)
   // Счётчики событий по типам в радиусе 50 км от позиции (плашка MapHUD, заход 45).
   const eventCounts = useNearbyEventCounts(goodPosition, events, osmCameras)
@@ -461,7 +465,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
       )}
 
       {!alertVisible && !activeRoute && !selecting && (
-        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} />
+        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} cameraStatus={cameraLoadStatus} />
       )}
 
       {(gpsQualityNow !== 'good' || speedKmh > 2) && !alertVisible && (
