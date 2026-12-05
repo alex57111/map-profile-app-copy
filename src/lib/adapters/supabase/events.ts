@@ -108,7 +108,16 @@ export const supabaseEventsAdapter: EventsAdapter = {
       lastSync = Date.now()
       reportStatus("loading")
       try {
-        const fresh = await fetchAll(op)
+        let fresh: Map<string, EventRow> | null
+        try {
+          fresh = await fetchAll(op)
+        } catch (e) {
+          if (!disposed) {
+            Sentry.captureException(e, { tags: { op: `subscribeToEvents.${op}` } })
+            reportStatus("error")
+          }
+          return
+        }
         if (disposed) return
         if (!fresh) {
           reportStatus("error")
