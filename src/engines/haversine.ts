@@ -17,7 +17,7 @@ export function bearingDeg(lat1: number, lng1: number, lat2: number, lng2: numbe
 }
 
 function normAngle(deg: number): number {
-  return ((deg + 180) % 360) - 180
+  return ((deg % 360 + 540) % 360) - 180
 }
 
 export interface EventAheadInput { lat: number; lng: number }
