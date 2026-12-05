@@ -18,6 +18,7 @@ const cache = new Map<string, { cameras: OsmCamera[]; ts: number }>()
 const CACHE_TTL_MS = 5 * 60_000
 const CACHE_MAX_ENTRIES = 128
 const REQUEST_TIMEOUT_MS = 15_000
+const RETRY_DELAY_MS = 30_000
 
 function stageCacheKey(lat: number, lng: number, innerKm: number, outerKm: number): string {
   // Cache only near-identical centers; rounding to whole kilometres could
@@ -94,6 +95,10 @@ export function useOsmCameras(
   onStatus?: (status: OsmStageLoadStatus) => void,
 ): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
+  const [retryToken, setRetryToken] = useState(0)
+  const lastRetryTokenRef = useRef(0)
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryScheduledRef = useRef(false)
   const statusCallbackRef = useRef(onStatus)
   statusCallbackRef.current = onStatus
   const activeRequestRef = useRef<{ controller: AbortController; center: Coords } | null>(null)
@@ -101,6 +106,9 @@ export function useOsmCameras(
 
   useEffect(() => {
     if (!position) {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      retryScheduledRef.current = false
       activeRequestRef.current?.controller.abort()
       activeRequestRef.current = null
       lastCenterRef.current = null
@@ -108,13 +116,21 @@ export function useOsmCameras(
       return
     }
 
+    const isScheduledRetry = retryToken !== lastRetryTokenRef.current
+    lastRetryTokenRef.current = retryToken
     const previousCenter = lastCenterRef.current
     if (
+      !isScheduledRetry &&
       previousCenter &&
       haversineMetres(previousCenter.lat, previousCenter.lng, position.lat, position.lng) <
         OSM_GEO_RELOAD_DISTANCE_M
     ) return
 
+    if (!isScheduledRetry) {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      retryScheduledRef.current = false
+    }
     activeRequestRef.current?.controller.abort()
     const controller = new AbortController()
     const center = { lat: position.lat, lng: position.lng }
@@ -160,6 +176,17 @@ export function useOsmCameras(
               firstStage: previousRadiusKm === 0 ? "error" : "ready",
               completedRadiusKm: previousRadiusKm,
             })
+            // One delayed retry avoids leaving a failed stage permanently stuck,
+            // while preventing repeated requests against an unavailable Overpass.
+            if (!retryScheduledRef.current) {
+              retryScheduledRef.current = true
+              retryTimerRef.current = setTimeout(() => {
+                retryTimerRef.current = null
+                if (activeRequestRef.current === request) {
+                  setRetryToken((current) => current + 1)
+                }
+              }, RETRY_DELAY_MS)
+            }
             return
           }
           if (!isCurrent()) return
@@ -174,12 +201,15 @@ export function useOsmCameras(
           completedRadiusKm: radiusKm,
         })
       }
+      retryScheduledRef.current = false
     }
 
     void loadStages()
-  }, [position?.lat, position?.lng])
+  }, [position?.lat, position?.lng, retryToken])
 
   useEffect(() => () => {
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
+    retryTimerRef.current = null
     activeRequestRef.current?.controller.abort()
     activeRequestRef.current = null
   }, [])
