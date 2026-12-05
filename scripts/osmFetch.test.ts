@@ -37,4 +37,13 @@ await assert.rejects(
   fetchOsmElements('https://overpass.test', controller().signal, mockFetch(new Response(JSON.stringify({ elements: null }), { status: 200 }))),
 )
 
-console.log('osmFetch: HTTP errors, malformed payloads and successful empty responses passed')
+const abortController = new AbortController()
+const abortingFetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+  new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+  })) as typeof fetch
+const abortedRequest = fetchOsmElements('https://overpass.test', abortController.signal, abortingFetch)
+abortController.abort()
+await assert.rejects(abortedRequest, { name: 'AbortError' })
+
+console.log('osmFetch: HTTP errors, malformed payloads, empty responses and cancellation passed')
