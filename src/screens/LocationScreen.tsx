@@ -141,9 +141,13 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const {
     routes, activeRoute, loading: routeLoading, selecting,
     buildRoute, selectRoute, clearRoute, checkDeviation, updateProgress,
-  } = useRoute()
+  } = useRoute(gpsQualityNow === 'good')
 
   useAverageSpeedZone(goodPosition, combinedEvents)
+
+  useEffect(() => {
+    if (gpsQualityNow !== 'good' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  }, [gpsQualityNow])
   // Не гасить экран, пока открыта Карта (заход 35) — управляется переключателем
   // "Не выключать экран" в Профиле (по умолчанию вкл). Раньше держался только
   // при построенном маршруте.
