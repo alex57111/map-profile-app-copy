@@ -131,6 +131,9 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
   const requestIdRef = useRef(0)
   const latestKeyRef = useRef("")
   const lastKeyRef = useRef("")
+  // Set during render so an old response cannot win before the new effect runs.
+  const currentKey = mapCenter ? cacheKey(mapCenter.lat, mapCenter.lng) : ''
+  latestKeyRef.current = currentKey
 
   // Отменяем запрос при размонтировании; при смене ключа предыдущий запрос
   // отменяется перед запуском нового. Ответы старых поколений не меняют UI.
@@ -139,8 +142,7 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
   useEffect(() => {
     if (!mapCenter) return
 
-    const key = cacheKey(mapCenter.lat, mapCenter.lng)
-    latestKeyRef.current = key
+    const key = currentKey
     if (key === lastKeyRef.current) return
     lastKeyRef.current = key
     requestRef.current?.abort()
