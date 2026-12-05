@@ -82,6 +82,8 @@ const THRESHOLD_NEAR = 50   // "Сейчас поверните"
 const THRESHOLD_PASS = 20   // переход к следующему шагу
 
 export function useRoute(navigationEnabled = true) {
+  const navigationEnabledRef = useRef(navigationEnabled)
+  navigationEnabledRef.current = navigationEnabled
   const [routes, setRoutes] = useState<Route[]>([])
   const [activeRoute, setActiveRoute] = useState<Route | null>(null)
   const [loading, setLoading] = useState(false)
@@ -226,6 +228,7 @@ export function useRoute(navigationEnabled = true) {
         lastRerouteRef.current = now
         speak("Перестраиваю маршрут")
         const variants = await fetchRoutes({ lat, lng }, dest, 'useRoute.checkDeviation')
+        if (!navigationEnabledRef.current) return
         if (variants[0]) {
           setActiveRoute({ ...variants[0], color: route.color })
           resetProgress()
