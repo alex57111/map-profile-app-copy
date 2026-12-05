@@ -65,7 +65,6 @@ function DataIndicator({ label, state, detail }: { label: string; state: DataSta
         width: 7, height: 7, borderRadius: '50%', backgroundColor: DATA_COLOR[state],
         boxShadow: '0 0 0 1px rgba(0,0,0,0.18)', flexShrink: 0,
       }} />
-      {label}
     </span>
   )
 }
