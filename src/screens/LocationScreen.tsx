@@ -510,7 +510,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
 
       <AddEventSheet
         coords={addSheetOpen ? pendingCoords : null}
-        userHeading={gps.position?.heading}
+        userHeading={goodPosition?.heading}
         onCreate={handleCreateEvent}
         onClose={() => { setAddSheetOpen(false); setPendingCoords(null) }}
         creating={creating}
