@@ -154,7 +154,8 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
 
     const controller = new AbortController()
     requestRef.current = controller
-    const timeoutId = setTimeout(() => controller.abort(), 15000)
+    let timedOut = false
+    const timeoutId = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
 
     fetchZonesFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
@@ -163,7 +164,7 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
         if (requestId === requestIdRef.current && latestKeyRef.current === key) setZones(result)
       })
       .catch((e) => {
-        if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
+        if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
         if (requestId === requestIdRef.current) lastKeyRef.current = ''
         // Не очищаем ранее загруженные корректные данные и не кэшируем ошибку.
         Sentry.captureException(e, {
