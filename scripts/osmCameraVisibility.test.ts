@@ -60,6 +60,22 @@ t("не скрывает камеру как пройденную, если во
   assert.equal(result.state.passed.has("not-passed"), false)
 })
 
+t("камера появляется, когда автомобиль въезжает в радиус 50 км", () => {
+  const point = camera("entering", 50_100)
+  const outside = updateOsmCameraVisibility([point], origin)
+  assert.equal(outside.visible.length, 0)
+  const inside = updateOsmCameraVisibility([point], atNorth(200))
+  assert.deepEqual(inside.visible.map((item) => item.id), ["entering"])
+})
+
+t("камера исчезает из активного набора при выезде за радиус 50 км", () => {
+  const point = camera("leaving", 49_900)
+  const inside = updateOsmCameraVisibility([point], origin)
+  assert.equal(inside.visible.length, 1)
+  const outside = updateOsmCameraVisibility([point], atNorth(-200))
+  assert.equal(outside.visible.length, 0)
+})
+
 t("не мутирует входное состояние", () => {
   const previous = { approached: new Set(["known"]), passed: new Set<string>() }
   const point = camera("new", 40)
