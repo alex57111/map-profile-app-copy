@@ -1,17 +1,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
+import type { OsmFetchStatus, OsmFetchStatusListener } from "../types/osm"
 import { Sentry } from "../lib/sentry"
 import { fetchOsmElements } from "../lib/osmFetch"
-
-export interface OsmFetchStatus {
-  state: "idle" | "loading" | "ready" | "error"
-  hasData: boolean
-  source?: "cache" | "network"
-  lastSuccessAt?: number
-}
-
-type StatusListener = (status: OsmFetchStatus) => void
 
 export interface OsmCamera {
   id: string
@@ -82,7 +74,7 @@ async function fetchCamerasFromOsm(lat: number, lng: number, signal: AbortSignal
   })
 }
 
-export function useOsmCameras(mapCenter: Coords | null, onStatus?: StatusListener): OsmCamera[] {
+export function useOsmCameras(mapCenter: Coords | null, onStatus?: OsmFetchStatusListener): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
   const onStatusRef = useRef(onStatus)
   const hasDataRef = useRef(false)
