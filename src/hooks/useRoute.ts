@@ -1,5 +1,5 @@
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
 import { haversineMetres } from "../engines/haversine"
 import { Sentry } from "../lib/sentry"
@@ -81,7 +81,7 @@ const THRESHOLD_FAR  = 250  // первое предупреждение
 const THRESHOLD_NEAR = 50   // "Сейчас поверните"
 const THRESHOLD_PASS = 20   // переход к следующему шагу
 
-export function useRoute() {
+export function useRoute(navigationEnabled = true) {
   const [routes, setRoutes] = useState<Route[]>([])
   const [activeRoute, setActiveRoute] = useState<Route | null>(null)
   const [loading, setLoading] = useState(false)
@@ -96,6 +96,10 @@ export function useRoute() {
   const currentStepIndexRef = useRef<number>(0)
   const spokenStepsRef = useRef<Set<string>>(new Set())
   const arrivedRef = useRef(false)
+
+  useEffect(() => {
+    if (!navigationEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  }, [navigationEnabled])
 
   function resetProgress() {
     currentStepIndexRef.current = 0
@@ -116,7 +120,7 @@ export function useRoute() {
       setRoutes(variants)
       if (variants.length === 1) {
         setActiveRoute(variants[0]!)
-        speak(variants[0]!.steps[0]?.instruction ?? "Начинайте движение")
+        if (navigationEnabled) speak(variants[0]!.steps[0]?.instruction ?? "Начинайте движение")
       } else {
         setSelecting(true)
       }
@@ -129,14 +133,14 @@ export function useRoute() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [navigationEnabled])
 
   const selectRoute = useCallback((route: Route) => {
     setActiveRoute(route)
     setSelecting(false)
     resetProgress()
-    speak(route.steps[0]?.instruction ?? "Начинайте движение")
-  }, [])
+    if (navigationEnabled) speak(route.steps[0]?.instruction ?? "Начинайте движение")
+  }, [navigationEnabled])
 
   const clearRoute = useCallback(() => {
     setActiveRoute(null)
@@ -151,6 +155,7 @@ export function useRoute() {
   // ТЗ №1: updateProgress — живое отслеживание шагов маршрута
   const updateProgress = useCallback((lat: number, lng: number) => {
     try {
+      if (!navigationEnabled) return
       const route = activeRoute
       if (!route) return
 
@@ -198,11 +203,12 @@ export function useRoute() {
         extra: { lat, lng, stepIndex: currentStepIndexRef.current },
       })
     }
-  }, [activeRoute])
+  }, [activeRoute, navigationEnabled])
 
   // Автоперестройка при отклонении
   const checkDeviation = useCallback(async (lat: number, lng: number) => {
     try {
+      if (!navigationEnabled) return
       const route = activeRoute
       const dest = destinationRef.current
       if (!route || !dest) return
@@ -231,7 +237,7 @@ export function useRoute() {
         extra: { lat, lng },
       })
     }
-  }, [activeRoute])
+  }, [activeRoute, navigationEnabled])
 
   return {
     routes, activeRoute, loading, error, selecting,
