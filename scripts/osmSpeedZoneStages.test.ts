@@ -20,6 +20,12 @@ t("следующий этап зон запрашивает внешнее ко
   assert.match(query, /\(\.outer; - \.inner;\);/)
 })
 
+t("некорректный центр и радиусы этапа отклоняются", () => {
+  assert.throws(() => buildOsmSpeedZoneStageQuery(91, 5, 1), RangeError)
+  assert.throws(() => buildOsmSpeedZoneStageQuery(52, 5, 5, 5), RangeError)
+  assert.throws(() => buildOsmSpeedZoneStageQuery(52, 5, 51, 49), RangeError)
+})
+
 t("ошибочная структура ответа не становится пустым набором зон", () => {
   assert.throws(() => parseOsmSpeedZoneResponse({}), /elements array/)
   assert.deepEqual(parseOsmSpeedZoneResponse({ elements: [] }), [])

@@ -3,9 +3,9 @@ import type { Coords } from "../types/geo"
 import type { RoadEvent } from "../types/event"
 import { haversineMetres } from "../engines/haversine"
 import {
-  OSM_CAMERA_FETCH_STAGES_KM,
-  OSM_CAMERA_MAX_RADIUS_M,
-  OSM_CAMERA_RELOAD_DISTANCE_M,
+  OSM_GEO_FETCH_STAGES_KM,
+  OSM_GEO_MAX_RADIUS_M,
+  OSM_GEO_RELOAD_DISTANCE_M,
 } from "../engines/osmCameraStages"
 import { parseOsmSpeedZoneResponse, buildOsmSpeedZoneStageQuery } from "../engines/osmSpeedZoneStages"
 import type { OsmStageLoadStatus } from "../types/osm"
@@ -73,7 +73,7 @@ async function fetchZoneStage(
 function mergeZones(existing: RoadEvent[], incoming: RoadEvent[], center: Coords): RoadEvent[] {
   const byId = new Map<string, RoadEvent>()
   for (const zone of [...existing, ...incoming]) {
-    if (haversineMetres(center.lat, center.lng, zone.lat, zone.lng) <= OSM_CAMERA_MAX_RADIUS_M) {
+    if (haversineMetres(center.lat, center.lng, zone.lat, zone.lng) <= OSM_GEO_MAX_RADIUS_M) {
       byId.set(zone.id, zone)
     }
   }
@@ -103,7 +103,7 @@ export function useOsmSpeedZones(
     if (
       previousCenter &&
       haversineMetres(previousCenter.lat, previousCenter.lng, position.lat, position.lng) <
-        OSM_CAMERA_RELOAD_DISTANCE_M
+        OSM_GEO_RELOAD_DISTANCE_M
     ) return
 
     activeRequestRef.current?.controller.abort()
@@ -120,7 +120,7 @@ export function useOsmSpeedZones(
       let accumulated: RoadEvent[] = []
       let previousRadiusKm = 0
 
-      for (const radiusKm of OSM_CAMERA_FETCH_STAGES_KM) {
+      for (const radiusKm of OSM_GEO_FETCH_STAGES_KM) {
         if (!isCurrent()) return
         const key = stageCacheKey(center.lat, center.lng, previousRadiusKm, radiusKm)
         let stageZones = readCache(key)
