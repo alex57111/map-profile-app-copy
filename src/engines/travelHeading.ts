@@ -40,13 +40,15 @@ export class TravelHeadingTracker {
       return null
     }
 
-    const previous = this.previous
-    this.previous = { ...fix }
-
     const speed = fix.speed
-    if (speed !== null && (!Number.isFinite(speed) || speed < MIN_SPEED_MPS || speed > MAX_SPEED_MPS)) {
+    if (speed !== null && (!Number.isFinite(speed) || speed < 0 || speed > MAX_SPEED_MPS)) {
+      this.reset()
       return null
     }
+
+    const previous = this.previous
+    this.previous = { ...fix }
+    if (speed !== null && speed < MIN_SPEED_MPS) return null
 
     if (
       fix.heading !== null &&
