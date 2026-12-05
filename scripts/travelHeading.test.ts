@@ -85,6 +85,12 @@ t('does not accept impossible measured speeds', () => {
   assert.equal(tracker.update(makeFix({ heading: 45, speed: 71 })), null)
 })
 
+t('an implausible speed cannot seed a later derived course', () => {
+  const tracker = new TravelHeadingTracker()
+  assert.equal(tracker.update(makeFix({ speed: 71 })), null)
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(25), timestamp: 6_000 })), null)
+})
+
 t('reset clears the previous fix', () => {
   const tracker = new TravelHeadingTracker()
   tracker.update(makeFix())
