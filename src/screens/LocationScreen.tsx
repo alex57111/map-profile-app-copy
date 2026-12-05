@@ -128,7 +128,10 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
 
   const { events, createEvent, voteOnEvent, confirmEventRelevant, creating } = useMapEvents(null)
   const { onlineUsers, onlineCount } = usePresence(gps.position, gpsQualityNow)
-  const osmZones = useOsmSpeedZones(mapCenter)
+  // TASK-01: географические OSM-запросы разрешены только вокруг текущего
+  // достоверного GPS fix. Не используем mapCenter: он может быть lastFix или
+  // DEFAULT_CENTER и не должен становиться источником геозапросов.
+  const osmZones = useOsmSpeedZones(goodPosition)
   const combinedEvents = [...events, ...osmZones]
   // Оповещения о событиях (заход 37). Основной — новый модуль
   // useProximityAlerts (срабатывание по пересечению радиуса). Старый
@@ -140,7 +143,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const alerts = proximity.failed ? legacy.alerts : proximity.alerts
   const dismiss = proximity.failed ? legacy.dismiss : proximity.dismiss
   const speedLimit = useSpeedLimit(goodPosition)
-  const osmCameras = useOsmCameras(mapCenter)
+  const osmCameras = useOsmCameras(goodPosition)
   // Счётчики событий по типам в радиусе 50 км от позиции (плашка MapHUD, заход 45).
   const eventCounts = useNearbyEventCounts(goodPosition, events, osmCameras)
   const {
