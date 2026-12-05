@@ -8,7 +8,7 @@ import {
 const tests: Array<[string, () => void]> = []
 const t = (name: string, run: () => void) => tests.push([name, run])
 const origin = { lat: 0, lng: 0 }
-const atNorth = (metres: number) => ({ lat: metres / 111_194.9266, lng: 0 })
+const atNorth = (metres: number) => ({ lat: metres / (6_371_000 * Math.PI / 180), lng: 0 })
 const camera = (id: string, metres: number) => ({ id, ...atNorth(metres) })
 
 t("радиус: камера внутри 50 км отображается", () => {
