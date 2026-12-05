@@ -101,7 +101,8 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
 
     const controller = new AbortController()
     requestRef.current = controller
-    const timeoutId = setTimeout(() => controller.abort(), 10000)
+    let timedOut = false
+    const timeoutId = setTimeout(() => { timedOut = true; controller.abort() }, 10000)
 
     fetchCamerasFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
@@ -110,7 +111,7 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
         if (requestId === requestIdRef.current && latestKeyRef.current === key) setCameras(result)
       })
       .catch((e) => {
-        if (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
+        if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
         if (requestId === requestIdRef.current) lastKeyRef.current = ''
         // Не ломаем экран из-за отсутствия камер, но репортим — это может быть
         // признаком проблем с Overpass API, которые стоит увидеть в Sentry.
