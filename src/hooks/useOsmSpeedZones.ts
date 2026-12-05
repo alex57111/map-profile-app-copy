@@ -4,10 +4,13 @@ import type { RoadEvent } from "../types/event"
 import { haversineMetres } from "../engines/haversine"
 import {
   OSM_GEO_FETCH_STAGES_KM,
-  OSM_GEO_MAX_RADIUS_M,
   OSM_GEO_RELOAD_DISTANCE_M,
 } from "../engines/osmCameraStages"
-import { parseOsmSpeedZoneResponse, buildOsmSpeedZoneStageQuery } from "../engines/osmSpeedZoneStages"
+import {
+  buildOsmSpeedZoneStageQuery,
+  mergeOsmSpeedZones,
+  parseOsmSpeedZoneResponse,
+} from "../engines/osmSpeedZoneStages"
 import type { OsmStageLoadStatus } from "../types/osm"
 import { Sentry } from "../lib/sentry"
 
@@ -69,16 +72,6 @@ async function fetchZoneStage(
     clearTimeout(timeoutId)
     signal.removeEventListener("abort", abortRequest)
   }
-}
-
-function mergeZones(existing: RoadEvent[], incoming: RoadEvent[], center: Coords): RoadEvent[] {
-  const byId = new Map<string, RoadEvent>()
-  for (const zone of [...existing, ...incoming]) {
-    if (haversineMetres(center.lat, center.lng, zone.lat, zone.lng) <= OSM_GEO_MAX_RADIUS_M) {
-      byId.set(zone.id, zone)
-    }
-  }
-  return Array.from(byId.values())
 }
 
 export function useOsmSpeedZones(
@@ -182,8 +175,8 @@ export function useOsmSpeedZones(
           writeCache(key, stageZones)
         }
 
-        accumulated = mergeZones(accumulated, stageZones, center)
-        setZones((current) => mergeZones(current, accumulated, center))
+        accumulated = mergeOsmSpeedZones(accumulated, stageZones)
+        setZones((current) => mergeOsmSpeedZones(current, accumulated))
         previousRadiusKm = radiusKm
         statusCallbackRef.current?.({
           firstStage: "ready",

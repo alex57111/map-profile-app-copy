@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import {
   buildOsmSpeedZoneStageQuery,
+  mergeOsmSpeedZones,
   parseOsmSpeedZoneResponse,
 } from "../src/engines/osmSpeedZoneStages.ts"
 
@@ -50,6 +51,46 @@ t("зона средней скорости разбирается по from/to 
   assert.equal(result[0].endLat, 52.2)
   assert.equal(result[0].endLng, 5.2)
   assert.equal(result[0].zoneLimitKmh, 90)
+})
+
+t("объединение колец сохраняет зону, если её начало вне радиуса, а конец внутри", () => {
+  const longZone = {
+    id: "osm-zone-long",
+    authorId: "osm",
+    type: "speed_zone" as const,
+    lat: 52.9,
+    lng: 5.1,
+    description: "OSM",
+    positiveVotes: 0,
+    negativeVotes: 0,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: "2026-12-06T00:00:00.000Z",
+    endLat: 52.1,
+    endLng: 5.1,
+    zoneLimitKmh: 90,
+  }
+  const merged = mergeOsmSpeedZones([], [longZone])
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].id, "osm-zone-long")
+})
+
+t("объединение колец удаляет дубликаты по ID", () => {
+  const zone = {
+    id: "osm-zone-1",
+    authorId: "osm",
+    type: "speed_zone" as const,
+    lat: 52.1,
+    lng: 5.1,
+    description: "OSM",
+    positiveVotes: 0,
+    negativeVotes: 0,
+    expiresAt: "2027-01-01T00:00:00.000Z",
+    createdAt: "2026-12-06T00:00:00.000Z",
+    endLat: 52.2,
+    endLng: 5.2,
+    zoneLimitKmh: 90,
+  }
+  assert.equal(mergeOsmSpeedZones([zone], [zone]).length, 1)
 })
 
 t("зона без лимита скорости не отображается", () => {

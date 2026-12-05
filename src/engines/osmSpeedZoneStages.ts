@@ -161,3 +161,17 @@ export function parseOsmSpeedZoneResponse(value: unknown): RoadEvent[] {
   }
   return zones
 }
+
+/**
+ * Merge independently loaded OSM rings by stable relation ID.
+ * Do not filter by the "from" endpoint: a long average-speed zone can start
+ * outside the circle while its geometry still intersects the requested area.
+ */
+export function mergeOsmSpeedZones(
+  existing: RoadEvent[],
+  incoming: RoadEvent[],
+): RoadEvent[] {
+  const byId = new Map<string, RoadEvent>()
+  for (const zone of [...existing, ...incoming]) byId.set(zone.id, zone)
+  return Array.from(byId.values())
+}
