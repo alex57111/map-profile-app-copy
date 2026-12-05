@@ -38,6 +38,7 @@ import { useWakeLock } from "../hooks/useWakeLock"
 import { getTrackLocation, getKeepScreenOn, getZoomOffset } from "../lib/settings"
 import { autoZoom } from "../engines/autoZoom"
 import { useOsmCameras } from "../hooks/useOsmCameras"
+import { useVisibleOsmCameras } from "../hooks/useVisibleOsmCameras"
 import { useOsmSpeedZones } from "../hooks/useOsmSpeedZones"
 import { LocationPermissionGate } from "../components/map/LocationPermissionGate"
 import type { RoadEvent, EventType } from "../types/event"
@@ -144,6 +145,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const dismiss = proximity.failed ? legacy.dismiss : proximity.dismiss
   const speedLimit = useSpeedLimit(goodPosition)
   const osmCameras = useOsmCameras(goodPosition)
+  const visibleOsmCameras = useVisibleOsmCameras(osmCameras, goodPosition)
   // Счётчики событий по типам в радиусе 50 км от позиции (плашка MapHUD, заход 45).
   const eventCounts = useNearbyEventCounts(goodPosition, events, osmCameras)
   const {
@@ -405,7 +407,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
         gpsQuality={gpsQualityNow}
         events={combinedEvents}
         onlineUsers={onlineUsers}
-        osmCameras={osmCameras}
+        osmCameras={visibleOsmCameras}
         autoCenter={autoCenter}
         routes={routes}
         activeRoute={activeRoute}
