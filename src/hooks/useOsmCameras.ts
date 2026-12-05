@@ -80,6 +80,8 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
   const latestKeyRef = useRef("")
   const lastKeyRef = useRef("")
 
+  useEffect(() => () => { requestRef.current?.abort() }, [])
+
   useEffect(() => {
     if (!mapCenter) return
 
