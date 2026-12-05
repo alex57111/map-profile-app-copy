@@ -57,7 +57,7 @@ const DATA_STATE_LABEL: Record<DataState, string> = {
   error: 'ошибка загрузки',
 }
 
-function DataIndicator({ label, state, detail }: { label: string; state: DataState; detail?: string }) {
+function DataIndicator({ label, shortLabel, state, detail }: { label: string; shortLabel: string; state: DataState; detail?: string }) {
   const title = `${label}: ${DATA_STATE_LABEL[state]}${detail ? `; ${detail}` : ''}`
   return (
     <span role="img" aria-label={title} title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -65,8 +65,15 @@ function DataIndicator({ label, state, detail }: { label: string; state: DataSta
         width: 7, height: 7, borderRadius: '50%', backgroundColor: DATA_COLOR[state],
         boxShadow: '0 0 0 1px rgba(0,0,0,0.18)', flexShrink: 0,
       }} />
+      <span aria-hidden>{shortLabel}</span>
     </span>
   )
+}
+
+function getEventsIndicatorState(status: EventsSyncStatus): DataState {
+  if (status.syncState === 'error' || status.channelState === 'error' || status.channelState === 'closed') return 'error'
+  if (status.syncState === 'loading' || status.channelState === 'connecting') return 'loading'
+  return status.syncState
 }
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
@@ -166,12 +173,12 @@ export function MapHUD({ gps, counts, onlineCount, eventsStatus, camerasStatus, 
         сеть
       </span>
       <DataIndicator
-        label="события"
-        state={eventsStatus.syncState}
+        label="события" shortLabel="соб"
+        state={getEventsIndicatorState(eventsStatus)}
         detail={`realtime: ${eventsStatus.channelState}${eventsStatus.hasData ? '; снимок получен' : '; снимка ещё нет'}`}
       />
-      <DataIndicator label="камеры" state={camerasStatus.state} detail={camerasStatus.hasData ? 'данные ранее получены' : 'данных ещё нет'} />
-      <DataIndicator label="зоны" state={zonesStatus.state} detail={zonesStatus.hasData ? 'данные ранее получены' : 'данных ещё нет'} />
+      <DataIndicator label="камеры" shortLabel="кам" state={camerasStatus.state} detail={camerasStatus.hasData ? 'данные ранее получены' : 'данных ещё нет'} />
+      <DataIndicator label="зоны" shortLabel="зон" state={zonesStatus.state} detail={zonesStatus.hasData ? 'данные ранее получены' : 'данных ещё нет'} />
       {COUNTED_TYPES.map((t, i) => (
         <Fragment key={t}>
           {/* v2.43: разделитель между счётчиками — 2 px КРАСНЫЙ (v2.47) + светлая окантовка (виден и на тёмном фоне), не сжимается */}
