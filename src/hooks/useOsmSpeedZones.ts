@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
+import type { OsmFetchStatus, OsmFetchStatusListener } from "../types/osm"
 import type { RoadEvent } from "../types/event"
 import { Sentry } from "../lib/sentry"
 import { fetchOsmElements } from "../lib/osmFetch"
@@ -125,7 +126,7 @@ async function fetchZonesFromOsm(lat: number, lng: number, signal: AbortSignal):
   return zones
 }
 
-export function useOsmSpeedZones(mapCenter: Coords | null, onStatus?: StatusListener): RoadEvent[] {
+export function useOsmSpeedZones(mapCenter: Coords | null, onStatus?: OsmFetchStatusListener): RoadEvent[] {
   const [zones, setZones] = useState<RoadEvent[]>([])
   const onStatusRef = useRef(onStatus)
   const hasDataRef = useRef(false)
