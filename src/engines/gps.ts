@@ -105,7 +105,7 @@ export class GPSEngine {
   private readonly opts: Required<GPSEngineOptions>
 
   constructor(opts: GPSEngineOptions) {
-    this.opts = { maxAge: 3_000, timeout: 10_000, minDistanceM: 2, minIntervalMs: 1_000, onHeartbeat: () => {}, ...opts }
+    this.opts = { maxAge: 3_000, timeout: 10_000, minDistanceM: 2, minIntervalMs: 1_000, onHeartbeat: () => {}, onTravelHeadingReset: () => {}, ...opts }
   }
 
   start(): void {
