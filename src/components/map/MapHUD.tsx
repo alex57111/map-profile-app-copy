@@ -6,6 +6,7 @@ import { useDraggable } from '../../hooks/useDraggable'
 import { EVENT_TYPE_CONFIG } from '../../types/event'
 import { COUNTED_TYPES, type EventCounts } from '../../hooks/useNearbyEventCounts'
 import { gpsQuality, type GpsQuality } from '../../engines/gpsQuality'
+import { useBrowserNetworkStatus } from '../../hooks/useBrowserNetworkStatus'
 
 // Заход 53: onlineCount — число пользователей онлайн; передаётся только админу
 // (у остальных undefined/null — счётчик не показывается).
@@ -19,6 +20,18 @@ const QUALITY_BG: Record<GpsQuality, string> = {
   poor: 'rgba(202,138,4,0.13)',
   none: 'rgba(220,38,38,0.13)',
 }
+
+const NETWORK_COLOR = {
+  online: '#16a34a',
+  offline: '#dc2626',
+  unknown: '#6b7280',
+} as const
+
+const NETWORK_LABEL = {
+  online: 'Сеть браузера: подключена; доступность серверов не проверена',
+  offline: 'Сеть браузера: отключена',
+  unknown: 'Сеть браузера: состояние неизвестно',
+} as const
 
 // Заход 45: плашка перетаскивается в любое место; у левого/правого края
 // экрана перестраивается в вертикальную колонку. Положение хранится на уровне
@@ -37,6 +50,7 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
   const setPlace = (p: HudPlace | null) => { hudPlace = p; setPlaceState(p) }
   const drag = useRef<{ dx: number; dy: number } | null>(null)
   const vertical = place?.dock != null
+  const networkStatus = useBrowserNetworkStatus()
 
   // Качество зависит от времени (фикс «стареет»), поэтому раз в секунду пересчитываем.
   const [now, setNow] = useState(() => Date.now())
@@ -101,6 +115,20 @@ export function MapHUD({ gps, counts, onlineCount }: Props) {
         touchAction: 'none',
       }}
     >
+      <span
+        role="status"
+        aria-label={NETWORK_LABEL[networkStatus]}
+        title={NETWORK_LABEL[networkStatus]}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+      >
+        <span aria-hidden style={{
+          width: 7, height: 7, borderRadius: '50%',
+          backgroundColor: NETWORK_COLOR[networkStatus],
+          boxShadow: '0 0 0 1px rgba(0,0,0,0.18)',
+          flexShrink: 0,
+        }} />
+        сеть
+      </span>
       {COUNTED_TYPES.map((t, i) => (
         <Fragment key={t}>
           {/* v2.43: разделитель между счётчиками — 2 px КРАСНЫЙ (v2.47) + светлая окантовка (виден и на тёмном фоне), не сжимается */}
