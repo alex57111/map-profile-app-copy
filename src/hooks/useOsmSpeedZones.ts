@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
+import type { OsmFetchStatus, OsmFetchStatusListener } from "../types/osm"
 import type { RoadEvent } from "../types/event"
 import { Sentry } from "../lib/sentry"
 import { fetchOsmElements } from "../lib/osmFetch"
@@ -125,8 +126,15 @@ async function fetchZonesFromOsm(lat: number, lng: number, signal: AbortSignal):
   return zones
 }
 
-export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
+export function useOsmSpeedZones(mapCenter: Coords | null, onStatus?: OsmFetchStatusListener): RoadEvent[] {
   const [zones, setZones] = useState<RoadEvent[]>([])
+  const onStatusRef = useRef(onStatus)
+  const hasDataRef = useRef(false)
+  const lastSuccessAtRef = useRef<number | undefined>(undefined)
+  onStatusRef.current = onStatus
+  const reportStatus = (state: OsmFetchStatus["state"], extra: Partial<OsmFetchStatus> = {}) => {
+    onStatusRef.current?.({ state, hasData: hasDataRef.current, lastSuccessAt: lastSuccessAtRef.current, ...extra })
+  }
   const requestRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
   const latestKeyRef = useRef("")
@@ -140,7 +148,14 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
   useEffect(() => () => { requestRef.current?.abort() }, [])
 
   useEffect(() => {
-    if (!mapCenter) return
+    if (!mapCenter) {
+      lastKeyRef.current = ""
+      requestIdRef.current += 1
+      requestRef.current?.abort()
+      requestRef.current = null
+      reportStatus("idle")
+      return
+    }
 
     const key = currentKey
     if (key === lastKeyRef.current) return
@@ -148,9 +163,14 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
     requestRef.current?.abort()
     const requestId = ++requestIdRef.current
 
+    reportStatus("loading")
+
     const cached = cache.get(key)
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       setZones(cached.zones)
+      hasDataRef.current = true
+      lastSuccessAtRef.current = cached.ts
+      reportStatus("ready", { source: "cache" })
       return
     }
 
@@ -162,12 +182,21 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
     fetchZonesFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
-        cache.set(key, { zones: result, ts: Date.now() })
-        if (requestId === requestIdRef.current && latestKeyRef.current === key) setZones(result)
+        const successAt = Date.now()
+        cache.set(key, { zones: result, ts: successAt })
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) {
+          setZones(result)
+          hasDataRef.current = true
+          lastSuccessAtRef.current = successAt
+          reportStatus("ready", { source: "network" })
+        }
       })
       .catch((e) => {
         if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
-        if (requestId === requestIdRef.current) lastKeyRef.current = ''
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) {
+          lastKeyRef.current = ""
+          reportStatus("error")
+        }
         // Не очищаем ранее загруженные корректные данные и не кэшируем ошибку.
         Sentry.captureException(e, {
           tags: { op: 'useOsmSpeedZones' },
