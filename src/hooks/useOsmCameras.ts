@@ -4,6 +4,15 @@ import type { Coords } from "../types/geo"
 import { Sentry } from "../lib/sentry"
 import { fetchOsmElements } from "../lib/osmFetch"
 
+export interface OsmFetchStatus {
+  state: "idle" | "loading" | "ready" | "error"
+  hasData: boolean
+  source?: "cache" | "network"
+  lastSuccessAt?: number
+}
+
+type StatusListener = (status: OsmFetchStatus) => void
+
 export interface OsmCamera {
   id: string
   lat: number
@@ -73,8 +82,15 @@ async function fetchCamerasFromOsm(lat: number, lng: number, signal: AbortSignal
   })
 }
 
-export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
+export function useOsmCameras(mapCenter: Coords | null, onStatus?: StatusListener): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
+  const onStatusRef = useRef(onStatus)
+  const hasDataRef = useRef(false)
+  const lastSuccessAtRef = useRef<number | undefined>(undefined)
+  onStatusRef.current = onStatus
+  const reportStatus = (state: OsmFetchStatus["state"], extra: Partial<OsmFetchStatus> = {}) => {
+    onStatusRef.current?.({ state, hasData: hasDataRef.current, lastSuccessAt: lastSuccessAtRef.current, ...extra })
+  }
   const requestRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
   const latestKeyRef = useRef("")
@@ -86,7 +102,14 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
   useEffect(() => () => { requestRef.current?.abort() }, [])
 
   useEffect(() => {
-    if (!mapCenter) return
+    if (!mapCenter) {
+      lastKeyRef.current = ""
+      requestIdRef.current += 1
+      requestRef.current?.abort()
+      requestRef.current = null
+      reportStatus("idle")
+      return
+    }
 
     const key = currentKey
     if (key === lastKeyRef.current) return
@@ -94,10 +117,15 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
     requestRef.current?.abort()
     const requestId = ++requestIdRef.current
 
+    reportStatus("loading")
+
     // Проверяем кэш
     const cached = cache.get(key)
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
       setCameras(cached.cameras)
+      hasDataRef.current = true
+      lastSuccessAtRef.current = cached.ts
+      reportStatus("ready", { source: "cache" })
       return
     }
 
@@ -109,12 +137,21 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
     fetchCamerasFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return
-        cache.set(key, { cameras: result, ts: Date.now() })
-        if (requestId === requestIdRef.current && latestKeyRef.current === key) setCameras(result)
+        const successAt = Date.now()
+        cache.set(key, { cameras: result, ts: successAt })
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) {
+          setCameras(result)
+          hasDataRef.current = true
+          lastSuccessAtRef.current = successAt
+          reportStatus("ready", { source: "network" })
+        }
       })
       .catch((e) => {
         if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
-        if (requestId === requestIdRef.current) lastKeyRef.current = ''
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) {
+          lastKeyRef.current = ""
+          reportStatus("error")
+        }
         // Не ломаем экран из-за отсутствия камер, но репортим — это может быть
         // признаком проблем с Overpass API, которые стоит увидеть в Sentry.
         Sentry.captureException(e, {
