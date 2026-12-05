@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
 import { Sentry } from "../lib/sentry"
+import { fetchOsmElements } from "../lib/osmFetch"
 
 export interface OsmCamera {
   id: string
@@ -23,7 +24,7 @@ function cacheKey(lat: number, lng: number): string {
   return `${(lat * 10).toFixed(0)}_${(lng * 10).toFixed(0)}`
 }
 
-async function fetchCamerasFromOsm(lat: number, lng: number): Promise<OsmCamera[]> {
+async function fetchCamerasFromOsm(lat: number, lng: number, signal: AbortSignal): Promise<OsmCamera[]> {
   const query = `
     [out:json][timeout:10];
     (
@@ -34,13 +35,9 @@ async function fetchCamerasFromOsm(lat: number, lng: number): Promise<OsmCamera[
     out body;
   `
   const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) })
-  if (!res.ok) return []
-
+  const elements = await fetchOsmElements<any>(url, signal)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data: any = await res.json()
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data.elements ?? []).map((el: any): OsmCamera => {
+  return elements.map((el: any): OsmCamera => {
     const tags = el.tags ?? {}
     let type: OsmCamera["type"] = "speed_camera"
     if (tags["highway"] === "traffic_signals") type = "speed_camera"
@@ -78,15 +75,24 @@ async function fetchCamerasFromOsm(lat: number, lng: number): Promise<OsmCamera[
 
 export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
   const [cameras, setCameras] = useState<OsmCamera[]>([])
-  const loadingRef = useRef(false)
+  const requestRef = useRef<AbortController | null>(null)
+  const requestIdRef = useRef(0)
+  const latestKeyRef = useRef("")
   const lastKeyRef = useRef("")
+  // Set during render so an old response cannot win before the new effect runs.
+  const currentKey = mapCenter ? cacheKey(mapCenter.lat, mapCenter.lng) : ''
+  latestKeyRef.current = currentKey
+
+  useEffect(() => () => { requestRef.current?.abort() }, [])
 
   useEffect(() => {
     if (!mapCenter) return
 
-    const key = cacheKey(mapCenter.lat, mapCenter.lng)
+    const key = currentKey
     if (key === lastKeyRef.current) return
     lastKeyRef.current = key
+    requestRef.current?.abort()
+    const requestId = ++requestIdRef.current
 
     // Проверяем кэш
     const cached = cache.get(key)
@@ -95,15 +101,20 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
       return
     }
 
-    if (loadingRef.current) return
-    loadingRef.current = true
+    const controller = new AbortController()
+    requestRef.current = controller
+    let timedOut = false
+    const timeoutId = setTimeout(() => { timedOut = true; controller.abort() }, 10000)
 
-    fetchCamerasFromOsm(mapCenter.lat, mapCenter.lng)
+    fetchCamerasFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         cache.set(key, { cameras: result, ts: Date.now() })
-        setCameras(result)
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) setCameras(result)
       })
       .catch((e) => {
+        if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
+        if (requestId === requestIdRef.current) lastKeyRef.current = ''
         // Не ломаем экран из-за отсутствия камер, но репортим — это может быть
         // признаком проблем с Overpass API, которые стоит увидеть в Sentry.
         Sentry.captureException(e, {
@@ -111,7 +122,17 @@ export function useOsmCameras(mapCenter: Coords | null): OsmCamera[] {
           extra: { lat: mapCenter.lat, lng: mapCenter.lng, radiusM: FETCH_RADIUS_M },
         })
       })
-      .finally(() => { loadingRef.current = false })
+      .finally(() => {
+        clearTimeout(timeoutId)
+        if (requestRef.current === controller) requestRef.current = null
+      })
+
+    return () => {
+      if (latestKeyRef.current !== key) {
+        clearTimeout(timeoutId)
+        controller.abort()
+      }
+    }
   }, [mapCenter?.lat, mapCenter?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return cameras

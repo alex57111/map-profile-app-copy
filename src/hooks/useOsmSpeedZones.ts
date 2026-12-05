@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Coords } from "../types/geo"
 import type { RoadEvent } from "../types/event"
 import { Sentry } from "../lib/sentry"
+import { fetchOsmElements } from "../lib/osmFetch"
 
 // Кэш запросов: ключ bbox (округлённый до ~2 знаков, как рекомендовано в ТЗ) → зоны
 const cache = new Map<string, { zones: RoadEvent[]; ts: number }>()
@@ -50,7 +51,7 @@ function parseMaxspeed(raw: string | undefined): number | null {
   return raw.includes("mph") ? Math.round(n * 1.60934) : n
 }
 
-async function fetchZonesFromOsm(lat: number, lng: number): Promise<RoadEvent[]> {
+async function fetchZonesFromOsm(lat: number, lng: number, signal: AbortSignal): Promise<RoadEvent[]> {
   // Отдельный, самостоятельный Overpass-запрос — существующий maxspeed-запрос
   // в useSpeedLimit.ts не трогаем. Используем around(), а не bbox — тем же
   // способом, каким уже работает useOsmCameras (единообразие с mapCenter).
@@ -62,13 +63,7 @@ async function fetchZonesFromOsm(lat: number, lng: number): Promise<RoadEvent[]>
     out geom qt;
   `
   const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`
-  const res = await fetch(url, { signal: AbortSignal.timeout(15000) })
-  if (!res.ok) return []
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data: any = await res.json()
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const elements: any[] = data.elements ?? []
+  const elements = await fetchOsmElements<any>(url, signal)
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const byKey = new Map<string, any>()
@@ -132,15 +127,26 @@ async function fetchZonesFromOsm(lat: number, lng: number): Promise<RoadEvent[]>
 
 export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
   const [zones, setZones] = useState<RoadEvent[]>([])
-  const loadingRef = useRef(false)
+  const requestRef = useRef<AbortController | null>(null)
+  const requestIdRef = useRef(0)
+  const latestKeyRef = useRef("")
   const lastKeyRef = useRef("")
+  // Set during render so an old response cannot win before the new effect runs.
+  const currentKey = mapCenter ? cacheKey(mapCenter.lat, mapCenter.lng) : ''
+  latestKeyRef.current = currentKey
+
+  // Отменяем запрос при размонтировании; при смене ключа предыдущий запрос
+  // отменяется перед запуском нового. Ответы старых поколений не меняют UI.
+  useEffect(() => () => { requestRef.current?.abort() }, [])
 
   useEffect(() => {
     if (!mapCenter) return
 
-    const key = cacheKey(mapCenter.lat, mapCenter.lng)
+    const key = currentKey
     if (key === lastKeyRef.current) return
     lastKeyRef.current = key
+    requestRef.current?.abort()
+    const requestId = ++requestIdRef.current
 
     const cached = cache.get(key)
     if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
@@ -148,23 +154,37 @@ export function useOsmSpeedZones(mapCenter: Coords | null): RoadEvent[] {
       return
     }
 
-    if (loadingRef.current) return
-    loadingRef.current = true
+    const controller = new AbortController()
+    requestRef.current = controller
+    let timedOut = false
+    const timeoutId = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
 
-    fetchZonesFromOsm(mapCenter.lat, mapCenter.lng)
+    fetchZonesFromOsm(mapCenter.lat, mapCenter.lng, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return
         cache.set(key, { zones: result, ts: Date.now() })
-        setZones(result)
+        if (requestId === requestIdRef.current && latestKeyRef.current === key) setZones(result)
       })
       .catch((e) => {
-        // Отсутствие зон не должно ломать экран, но репортим — как и в
-        // useOsmCameras, это может сигналить о проблемах с Overpass API.
+        if (!timedOut && (controller.signal.aborted || (e instanceof Error && e.name === 'AbortError'))) return
+        if (requestId === requestIdRef.current) lastKeyRef.current = ''
+        // Не очищаем ранее загруженные корректные данные и не кэшируем ошибку.
         Sentry.captureException(e, {
           tags: { op: 'useOsmSpeedZones' },
           extra: { lat: mapCenter.lat, lng: mapCenter.lng, radiusM: FETCH_RADIUS_M },
         })
       })
-      .finally(() => { loadingRef.current = false })
+      .finally(() => {
+        clearTimeout(timeoutId)
+        if (requestRef.current === controller) requestRef.current = null
+      })
+
+    return () => {
+      if (latestKeyRef.current !== key) {
+        clearTimeout(timeoutId)
+        controller.abort()
+      }
+    }
   }, [mapCenter?.lat, mapCenter?.lng]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return zones
