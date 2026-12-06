@@ -13,6 +13,7 @@ import {
 } from "../engines/osmSpeedZoneStages"
 import type { OsmStageLoadStatus } from "../types/osm"
 import { Sentry } from "../lib/sentry"
+import { fetchOsmElements } from "../lib/osmFetch"
 
 const cache = new Map<string, { zones: RoadEvent[]; ts: number }>()
 const CACHE_TTL_MS = 10 * 60_000
@@ -62,12 +63,8 @@ async function fetchZoneStage(
   const timeoutId = setTimeout(() => requestController.abort(), REQUEST_TIMEOUT_MS)
 
   try {
-    const response = await fetch(url, { signal: requestController.signal })
-    if (!response.ok) {
-      throw new Error(`Overpass speed-zone request failed: HTTP ${response.status}`)
-    }
-    const data: unknown = await response.json()
-    return parseOsmSpeedZoneResponse(data)
+    const elements = await fetchOsmElements<unknown>(url, requestController.signal)
+    return parseOsmSpeedZoneResponse({ elements })
   } finally {
     clearTimeout(timeoutId)
     signal.removeEventListener("abort", abortRequest)
@@ -96,7 +93,7 @@ export function useOsmSpeedZones(
       activeRequestRef.current?.controller.abort()
       activeRequestRef.current = null
       lastCenterRef.current = null
-      statusCallbackRef.current?.({ firstStage: "idle", completedRadiusKm: 0 })
+      statusCallbackRef.current?.({ firstStage: "idle", state: "idle", completedRadiusKm: 0 })
       return
     }
 
@@ -121,7 +118,7 @@ export function useOsmSpeedZones(
     const request = { controller, center }
     activeRequestRef.current = request
     lastCenterRef.current = center
-    statusCallbackRef.current?.({ firstStage: "loading", completedRadiusKm: 0 })
+    statusCallbackRef.current?.({ firstStage: "loading", state: "loading", completedRadiusKm: 0 })
 
     const isCurrent = () => activeRequestRef.current === request && !controller.signal.aborted
 
@@ -156,6 +153,7 @@ export function useOsmSpeedZones(
             })
             statusCallbackRef.current?.({
               firstStage: previousRadiusKm === 0 ? "error" : "ready",
+              state: "error",
               completedRadiusKm: previousRadiusKm,
             })
             // One delayed retry avoids leaving a failed stage permanently stuck,
@@ -180,6 +178,7 @@ export function useOsmSpeedZones(
         previousRadiusKm = radiusKm
         statusCallbackRef.current?.({
           firstStage: "ready",
+          state: radiusKm === OSM_GEO_FETCH_STAGES_KM[OSM_GEO_FETCH_STAGES_KM.length - 1] ? "ready" : "loading",
           completedRadiusKm: radiusKm,
         })
       }
