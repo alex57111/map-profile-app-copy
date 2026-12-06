@@ -173,7 +173,7 @@ export class GPSEngine {
   private startBrowserWatch(): void {
     if (this.watchId !== null) return
     if (!navigator.geolocation) {
-      this.opts.onError('denied', 'Геолокация не поддерживается устройством')
+      this.reportError('denied', 'Геолокация не поддерживается устройством')
       return
     }
     // Быстрый грубый фикс (сеть/кэш) — карта центрируется, пока ждём точный GPS.
@@ -200,6 +200,13 @@ export class GPSEngine {
     }
   }
 
+  // A GPS error breaks continuity: never derive a course across the outage.
+  private reportError(status: GPSStatus, msg: string, code?: number): void {
+    this.travelHeadingTracker.reset()
+    this.opts.onTravelHeadingReset()
+    this.opts.onError(status, msg, code)
+  }
+
   private watchdog(): void {
     if (this.stopped) return
     const now = Date.now()
@@ -208,7 +215,7 @@ export class GPSEngine {
     if (idle > RESTART_AFTER_MS && now - this.lastRestartAt > RESTART_AFTER_MS) this.restartSources()
     if (idle > STALE_AFTER_MS && !this.staleReported) {
       this.staleReported = true
-      this.opts.onError('lost', 'Нет сигнала GPS')
+      this.reportError('lost', 'Нет сигнала GPS')
     }
   }
 
@@ -348,9 +355,9 @@ export class GPSEngine {
     // его ошибки (например, запрет в WebView) не должны перебивать статус.
     if (this.inTelegram && Date.now() - this.lastTgFixAt < FALLBACK_AFTER_MS) return
     switch (err.code) {
-      case err.PERMISSION_DENIED: this.opts.onError('denied', 'Доступ к геолокации запрещён', err.code); break
-      case err.POSITION_UNAVAILABLE: this.opts.onError('lost', 'Сигнал GPS потерян', err.code); break
-      case err.TIMEOUT: this.opts.onError('error', 'Превышено время ожидания GPS', err.code); break
+      case err.PERMISSION_DENIED: this.reportError('denied', 'Доступ к геолокации запрещён', err.code); break
+      case err.POSITION_UNAVAILABLE: this.reportError('lost', 'Сигнал GPS потерян', err.code); break
+      case err.TIMEOUT: this.reportError('error', 'Превышено время ожидания GPS', err.code); break
     }
   }
 }
