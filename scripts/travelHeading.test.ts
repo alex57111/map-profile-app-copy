@@ -61,6 +61,30 @@ t('does not derive direction from displacement inside GPS noise', () => {
   assert.equal(tracker.update(makeFix({ lat: 52 + north(10), timestamp: 6_000 })), null)
 })
 
+t('accumulates small consecutive fixes until slow movement is measurable', () => {
+  const tracker = new TravelHeadingTracker()
+  tracker.update(makeFix())
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(5), timestamp: 2_000 })), null)
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(10), timestamp: 3_000 })), null)
+  const result = tracker.update(makeFix({ lat: 52 + north(16), timestamp: 4_000 }))
+  assert.ok(result !== null && Math.abs(result) < 0.1)
+})
+
+t('does not slide the anchor forward on frequent sub-second fixes', () => {
+  const tracker = new TravelHeadingTracker()
+  tracker.update(makeFix())
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(6), timestamp: 1_500 })), null)
+  const result = tracker.update(makeFix({ lat: 52 + north(16), timestamp: 2_500 }))
+  assert.ok(result !== null && Math.abs(result) < 0.1)
+})
+
+t('resets the anchor after a derived movement interval expires', () => {
+  const tracker = new TravelHeadingTracker()
+  tracker.update(makeFix())
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(5), timestamp: 17_000 })), null)
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(21), timestamp: 21_000 })), null)
+})
+
 t('does not derive direction from fixes with weak accuracy', () => {
   const tracker = new TravelHeadingTracker()
   tracker.update(makeFix({ accuracy: 30 }))
