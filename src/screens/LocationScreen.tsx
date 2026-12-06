@@ -128,7 +128,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const [mapCenter, setMapCenter] = useState<Coords>(startCenter)
   const [zoom, setZoom] = useState(14)
 
-  const { events, createEvent, voteOnEvent, confirmEventRelevant, creating } = useMapEvents(null)
+  const { events, eventsStatus, createEvent, voteOnEvent, confirmEventRelevant, creating } = useMapEvents(null)
   const { onlineUsers, onlineCount } = usePresence(gps.position, gpsQualityNow)
   // TASK-01: географические OSM-запросы разрешены только вокруг текущего
   // достоверного GPS fix. Не используем mapCenter: он может быть lastFix или
@@ -470,7 +470,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
       )}
 
       {!alertVisible && !activeRoute && !selecting && (
-        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} cameraStatus={cameraLoadStatus} zoneStatus={zoneLoadStatus} />
+        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} eventsStatus={eventsStatus} camerasStatus={cameraLoadStatus} zonesStatus={zoneLoadStatus} />
       )}
 
       {(gpsQualityNow !== 'good' || speedKmh > 2) && !alertVisible && (
