@@ -47,8 +47,10 @@ export class TravelHeadingTracker {
     }
 
     const previous = this.previous
-    this.previous = { ...fix }
-    if (speed !== null && speed < MIN_SPEED_MPS) return null
+    if (speed !== null && speed < MIN_SPEED_MPS) {
+      this.previous = { ...fix }
+      return null
+    }
 
     if (
       fix.heading !== null &&
@@ -59,14 +61,28 @@ export class TravelHeadingTracker {
       speed >= MIN_SPEED_MPS &&
       speed <= MAX_SPEED_MPS
     ) {
+      this.previous = { ...fix }
       return fix.heading
     }
 
-    if (!previous || speed === 0) return null
-    if (fix.accuracy > MAX_DERIVED_ACCURACY_M || previous.accuracy > MAX_DERIVED_ACCURACY_M) return null
+    if (!previous) {
+      this.previous = { ...fix }
+      return null
+    }
+    if (fix.accuracy > MAX_DERIVED_ACCURACY_M || previous.accuracy > MAX_DERIVED_ACCURACY_M) {
+      this.previous = { ...fix }
+      return null
+    }
 
     const elapsedMs = fix.timestamp - previous.timestamp
-    if (elapsedMs < MIN_FIX_GAP_MS || elapsedMs > MAX_FIX_GAP_MS) return null
+    if (elapsedMs <= 0 || elapsedMs > MAX_FIX_GAP_MS) {
+      this.previous = { ...fix }
+      return null
+    }
+    // Keep the anchor while displacement is below the noise threshold.
+    // Advancing it on every small GPS fix would prevent slow movement from
+    // ever accumulating enough distance to derive a stable course.
+    if (elapsedMs < MIN_FIX_GAP_MS) return null
 
     const distanceM = haversineMetres(previous.lat, previous.lng, fix.lat, fix.lng)
     const minimumDistanceM = Math.max(
@@ -76,8 +92,12 @@ export class TravelHeadingTracker {
     if (distanceM < minimumDistanceM) return null
 
     const derivedSpeed = distanceM / (elapsedMs / 1000)
-    if (derivedSpeed < MIN_SPEED_MPS || derivedSpeed > MAX_SPEED_MPS) return null
+    if (derivedSpeed < MIN_SPEED_MPS || derivedSpeed > MAX_SPEED_MPS) {
+      this.previous = { ...fix }
+      return null
+    }
 
+    this.previous = { ...fix }
     return bearingDeg(previous.lat, previous.lng, fix.lat, fix.lng)
   }
 
