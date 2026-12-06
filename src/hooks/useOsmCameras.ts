@@ -11,6 +11,7 @@ import {
 } from "../engines/osmCameraStages"
 import type { OsmStageLoadStatus } from "../types/osm"
 import { Sentry } from "../lib/sentry"
+import { fetchOsmElements } from "../lib/osmFetch"
 
 export type { OsmCamera } from "../engines/osmCameraStages"
 
@@ -64,12 +65,8 @@ async function fetchCameraStage(
   const timeoutId = setTimeout(() => requestController.abort(), REQUEST_TIMEOUT_MS)
 
   try {
-    const response = await fetch(url, { signal: requestController.signal })
-    if (!response.ok) {
-      throw new Error(`Overpass camera request failed: HTTP ${response.status}`)
-    }
-    const data: unknown = await response.json()
-    return parseOsmCameraResponse(data)
+    const elements = await fetchOsmElements<unknown>(url, requestController.signal)
+    return parseOsmCameraResponse({ elements })
   } finally {
     clearTimeout(timeoutId)
     signal.removeEventListener("abort", abortRequest)
@@ -112,7 +109,7 @@ export function useOsmCameras(
       activeRequestRef.current?.controller.abort()
       activeRequestRef.current = null
       lastCenterRef.current = null
-      statusCallbackRef.current?.({ firstStage: "idle", completedRadiusKm: 0 })
+      statusCallbackRef.current?.({ firstStage: "idle", state: "idle", completedRadiusKm: 0 })
       return
     }
 
@@ -137,7 +134,7 @@ export function useOsmCameras(
     const request = { controller, center }
     activeRequestRef.current = request
     lastCenterRef.current = center
-    statusCallbackRef.current?.({ firstStage: "loading", completedRadiusKm: 0 })
+    statusCallbackRef.current?.({ firstStage: "loading", state: "loading", completedRadiusKm: 0 })
 
     const isCurrent = () => activeRequestRef.current === request && !controller.signal.aborted
 
@@ -174,6 +171,7 @@ export function useOsmCameras(
             // a later trusted GPS position can start a fresh attempt.
             statusCallbackRef.current?.({
               firstStage: previousRadiusKm === 0 ? "error" : "ready",
+              state: "error",
               completedRadiusKm: previousRadiusKm,
             })
             // One delayed retry avoids leaving a failed stage permanently stuck,
@@ -198,6 +196,7 @@ export function useOsmCameras(
         previousRadiusKm = radiusKm
         statusCallbackRef.current?.({
           firstStage: "ready",
+          state: radiusKm === OSM_GEO_FETCH_STAGES_KM[OSM_GEO_FETCH_STAGES_KM.length - 1] ? "ready" : "loading",
           completedRadiusKm: radiusKm,
         })
       }
