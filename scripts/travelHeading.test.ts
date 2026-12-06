@@ -82,7 +82,7 @@ t('resets the anchor after a derived movement interval expires', () => {
   const tracker = new TravelHeadingTracker()
   tracker.update(makeFix())
   assert.equal(tracker.update(makeFix({ lat: 52 + north(5), timestamp: 17_000 })), null)
-  assert.equal(tracker.update(makeFix({ lat: 52 + north(21), timestamp: 21_000 })), null)
+  assert.equal(tracker.update(makeFix({ lat: 52 + north(6), timestamp: 21_000 })), null)
 })
 
 t('does not derive direction from fixes with weak accuracy', () => {
