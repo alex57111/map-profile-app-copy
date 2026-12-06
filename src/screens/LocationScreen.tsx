@@ -135,6 +135,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   // DEFAULT_CENTER и не должен становиться источником геозапросов.
   const [zoneLoadStatus, setZoneLoadStatus] = useState<OsmStageLoadStatus>({
     firstStage: "idle",
+    state: "idle",
     completedRadiusKm: 0,
   })
   const osmZones = useOsmSpeedZones(goodPosition, setZoneLoadStatus)
@@ -151,6 +152,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const speedLimit = useSpeedLimit(goodPosition)
   const [cameraLoadStatus, setCameraLoadStatus] = useState<OsmStageLoadStatus>({
     firstStage: "idle",
+    state: "idle",
     completedRadiusKm: 0,
   })
   const osmCameras = useOsmCameras(goodPosition, setCameraLoadStatus)
