@@ -38,6 +38,8 @@ import { useWakeLock } from "../hooks/useWakeLock"
 import { getTrackLocation, getKeepScreenOn, getZoomOffset } from "../lib/settings"
 import { autoZoom } from "../engines/autoZoom"
 import { useOsmCameras } from "../hooks/useOsmCameras"
+import type { OsmStageLoadStatus } from "../types/osm"
+import { useVisibleOsmCameras } from "../hooks/useVisibleOsmCameras"
 import { useOsmSpeedZones } from "../hooks/useOsmSpeedZones"
 import { LocationPermissionGate } from "../components/map/LocationPermissionGate"
 import type { RoadEvent, EventType } from "../types/event"
@@ -131,7 +133,11 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   // TASK-01: географические OSM-запросы разрешены только вокруг текущего
   // достоверного GPS fix. Не используем mapCenter: он может быть lastFix или
   // DEFAULT_CENTER и не должен становиться источником геозапросов.
-  const osmZones = useOsmSpeedZones(goodPosition)
+  const [zoneLoadStatus, setZoneLoadStatus] = useState<OsmStageLoadStatus>({
+    firstStage: "idle",
+    completedRadiusKm: 0,
+  })
+  const osmZones = useOsmSpeedZones(goodPosition, setZoneLoadStatus)
   const combinedEvents = [...events, ...osmZones]
   // Оповещения о событиях (заход 37). Основной — новый модуль
   // useProximityAlerts (срабатывание по пересечению радиуса). Старый
@@ -143,7 +149,12 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
   const alerts = proximity.failed ? legacy.alerts : proximity.alerts
   const dismiss = proximity.failed ? legacy.dismiss : proximity.dismiss
   const speedLimit = useSpeedLimit(goodPosition)
-  const osmCameras = useOsmCameras(goodPosition)
+  const [cameraLoadStatus, setCameraLoadStatus] = useState<OsmStageLoadStatus>({
+    firstStage: "idle",
+    completedRadiusKm: 0,
+  })
+  const osmCameras = useOsmCameras(goodPosition, setCameraLoadStatus)
+  const visibleOsmCameras = useVisibleOsmCameras(osmCameras, goodPosition)
   // Счётчики событий по типам в радиусе 50 км от позиции (плашка MapHUD, заход 45).
   const eventCounts = useNearbyEventCounts(goodPosition, events, osmCameras)
   const {
@@ -405,7 +416,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
         gpsQuality={gpsQualityNow}
         events={combinedEvents}
         onlineUsers={onlineUsers}
-        osmCameras={osmCameras}
+        osmCameras={visibleOsmCameras}
         autoCenter={autoCenter}
         routes={routes}
         activeRoute={activeRoute}
@@ -459,7 +470,7 @@ export function LocationScreen({ authStatus }: LocationScreenProps) {
       )}
 
       {!alertVisible && !activeRoute && !selecting && (
-        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} />
+        <MapHUD gps={gps} counts={eventCounts} onlineCount={onlineCount} cameraStatus={cameraLoadStatus} zoneStatus={zoneLoadStatus} />
       )}
 
       {(gpsQualityNow !== 'good' || speedKmh > 2) && !alertVisible && (
