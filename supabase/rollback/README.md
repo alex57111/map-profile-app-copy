@@ -19,7 +19,8 @@ git откатывает код, но НЕ базу. Миграции приме
 | 0012 | Тихий лимит голосов: 1 в 30 с для не-админов (`vote_on_event`) | `rollback/0012_vote_silent_30s_down.sql` |
 | 0013 | Только вход через Telegram (`assert_real_user`), валидация и лимит `create_road_event`, журнал `event_confirms` для `confirm_event_relevant`; запрет анонимов в `vote_on_event`, `report_presence` | `rollback/0013_telegram_only_limits_down.sql` |
 | 0015 | Идемпотентное создание событий: `client_request_id` и 9-аргументная RPC; старые клиенты используют 8-аргументную обёртку | Сначала откатить клиент к старому вызову; восстановить тело `create_road_event` из 0013; затем `rollback/0015_event_create_idempotency_down.sql` |
-| 0016 | Подсчёт независимых подтверждений и append-only история `event_confirmation_history`; автор не считается подтверждающим | `rollback/0016_independent_event_confirmations_down.sql` (сначала откатить клиентскую версию, если она использует новые поля) |\n| 0017 | Append-only журнал происхождения водительских и внешних сообщений; дедупликация по source identity + revision | `rollback/0017_event_evidence_provenance_down.sql` (сначала экспортировать `event_evidence`: откат удаляет журнал) |
+| 0016 | Подсчёт независимых подтверждений и append-only история `event_confirmation_history`; автор не считается подтверждающим | `rollback/0016_independent_event_confirmations_down.sql` (сначала откатить клиентскую версию, если она использует новые поля) |
+| 0017 | Append-only журнал происхождения водительских и внешних сообщений; дедупликация по source identity + revision | `rollback/0017_event_evidence_provenance_down.sql` (сначала экспортировать `event_evidence`: откат удаляет журнал) |
 
 Edge Function `telegram-auth`: откат — задеплоить прежнюю версию из git или удалить функцию
 в Dashboard; клиент при любой ошибке входит анонимно, так что приложение продолжит работать.
