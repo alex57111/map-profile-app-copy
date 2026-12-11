@@ -12,6 +12,8 @@ function toEvent(row: any): RoadEvent {
     id: row.id, authorId: row.author_id, type: row.type,
     lat: row.lat, lng: row.lng, description: row.description,
     positiveVotes: row.positive_votes, negativeVotes: row.negative_votes,
+    independentConfirmations: Number(row.independent_confirmations ?? 0),
+    ...(row.last_independent_confirmed_at && { lastIndependentConfirmedAt: row.last_independent_confirmed_at }),
     expiresAt: row.expires_at, createdAt: row.created_at,
     // Блок 6: updated_at из БД (обновляется при создании и подтверждении
     // актуальности, не при голосовании — см. supabase/schema.sql).
