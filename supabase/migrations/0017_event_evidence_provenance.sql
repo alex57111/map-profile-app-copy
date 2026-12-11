@@ -73,7 +73,7 @@ select
     'zone_limit_kmh', re.zone_limit_kmh
   )
 from public.road_events re
-on conflict (source_name, source_event_id) do nothing;
+on conflict (source_name, source_event_id, source_revision) do nothing;
 
 -- Every new driver-created canonical event gets its immutable source record.
 create or replace function public.capture_driver_event_evidence()
@@ -163,7 +163,7 @@ begin
     p_lat, p_lng, p_description, coalesce(p_observed_at, now()), now(),
     coalesce(p_raw_payload, '{}'::jsonb)
   )
-  on conflict (source_name, source_event_id) do nothing
+  on conflict (source_name, source_event_id, source_revision) do nothing
   returning id into v_id;
 
   if v_id is not null then
@@ -182,4 +182,4 @@ end;
 $$;
 
 revoke all on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb, text, uuid) from public, anon, authenticated;
-grant execute on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb) to service_role;
+grant execute on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb, text, uuid) to service_role;
