@@ -46,6 +46,9 @@ begin
 end;
 $$;
 
+grant execute on function public.confirm_event_relevant(uuid) to authenticated;
+drop function if exists public.confirm_event_relevant(uuid, timestamptz);
+
 drop table if exists public.event_confirmation_history;
 alter table public.road_events drop constraint if exists road_events_independent_confirmations_nonnegative;
 alter table public.road_events drop column if exists independent_confirmations;
