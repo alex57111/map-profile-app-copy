@@ -8,6 +8,7 @@ create table if not exists public.event_evidence (
   source_kind text not null check (source_kind in ('driver', 'external', 'legacy')),
   source_name text not null,
   source_event_id text not null,
+  source_revision text not null default 'initial',
   actor_id uuid,
   action text not null check (action in ('reported', 'imported')),
   event_type text not null check (event_type in ('camera', 'police', 'accident', 'repair', 'danger', 'speed_zone')),
@@ -19,13 +20,14 @@ create table if not exists public.event_evidence (
   raw_payload jsonb not null default '{}'::jsonb,
   constraint event_evidence_description_length check (description is null or char_length(description) <= 500),
   constraint event_evidence_source_name_length check (char_length(source_name) between 1 and 128),
-  constraint event_evidence_source_event_id_length check (char_length(source_event_id) between 1 and 256)
+  constraint event_evidence_source_event_id_length check (char_length(source_event_id) between 1 and 256),
+  constraint event_evidence_source_revision_length check (char_length(source_revision) between 1 and 128)
 );
 
 -- Identity is scoped to a stable feed/source name, not merely the vendor name.
 -- This is the final concurrency-safe duplicate guard; no SELECT-then-INSERT race.
 create unique index if not exists event_evidence_source_identity_uidx
-  on public.event_evidence (source_name, source_event_id);
+  on public.event_evidence (source_name, source_event_id, source_revision);
 create index if not exists event_evidence_road_event_idx
   on public.event_evidence (road_event_id, received_at desc);
 create index if not exists event_evidence_received_at_idx
@@ -56,11 +58,11 @@ for each row execute function public.prevent_event_evidence_mutation();
 -- Historical source identity is explicitly marked as legacy, not guessed.
 lock table public.road_events in share row exclusive mode;
 insert into public.event_evidence (
-  road_event_id, source_kind, source_name, source_event_id, actor_id, action,
+  road_event_id, source_kind, source_name, source_event_id, source_revision, actor_id, action,
   event_type, lat, lng, description, observed_at, received_at, raw_payload
 )
 select
-  re.id, 'legacy', 'legacy_backfill', re.id::text, re.author_id, 'reported',
+  re.id, 'legacy', 'legacy_backfill', re.id::text, 'initial', re.author_id, 'reported',
   re.type, re.lat, re.lng, re.description, re.created_at, re.created_at,
   jsonb_build_object(
     'legacy_backfill', true,
@@ -82,10 +84,10 @@ set search_path = public
 as $$
 begin
   insert into public.event_evidence (
-    road_event_id, source_kind, source_name, source_event_id, actor_id, action,
+    road_event_id, source_kind, source_name, source_event_id, source_revision, actor_id, action,
     event_type, lat, lng, description, observed_at, received_at, raw_payload
   ) values (
-    new.id, 'driver', 'driver_report', new.id::text, new.author_id, 'reported',
+    new.id, 'driver', 'driver_report', new.id::text, 'initial', new.author_id, 'reported',
     new.type, new.lat, new.lng, new.description, new.created_at, now(),
     jsonb_build_object(
       'heading', new.heading,
@@ -94,7 +96,7 @@ begin
       'zone_limit_kmh', new.zone_limit_kmh
     )
   )
-  on conflict (source_name, source_event_id) do nothing;
+  on conflict (source_name, source_event_id, source_revision) do nothing;
   return new;
 end;
 $$;
@@ -116,7 +118,9 @@ create or replace function public.ingest_external_event_evidence(
   p_lng double precision,
   p_description text default null,
   p_observed_at timestamptz default null,
-  p_raw_payload jsonb default '{}'::jsonb
+  p_raw_payload jsonb default '{}'::jsonb,
+  p_source_revision text default 'initial',
+  p_road_event_id uuid default null
 )
 returns table (evidence_id uuid, inserted boolean)
 language plpgsql
@@ -132,6 +136,12 @@ begin
   if p_source_event_id is null or char_length(p_source_event_id) not between 1 and 256 then
     raise exception 'Invalid source event ID';
   end if;
+  if p_source_revision is null or char_length(p_source_revision) not between 1 and 128 then
+    raise exception 'Invalid source revision';
+  end if;
+  if p_road_event_id is not null and not exists (select 1 from public.road_events where id = p_road_event_id) then
+    raise exception 'Canonical road event not found';
+  end if;
   if p_event_type not in ('camera', 'police', 'accident', 'repair', 'danger', 'speed_zone') then
     raise exception 'Unknown event type';
   end if;
@@ -146,10 +156,10 @@ begin
   end if;
 
   insert into public.event_evidence (
-    source_kind, source_name, source_event_id, action, event_type,
+    road_event_id, source_kind, source_name, source_event_id, source_revision, action, event_type,
     lat, lng, description, observed_at, received_at, raw_payload
   ) values (
-    'external', p_source_name, p_source_event_id, 'imported', p_event_type,
+    p_road_event_id, 'external', p_source_name, p_source_event_id, p_source_revision, 'imported', p_event_type,
     p_lat, p_lng, p_description, coalesce(p_observed_at, now()), now(),
     coalesce(p_raw_payload, '{}'::jsonb)
   )
@@ -164,11 +174,12 @@ begin
   select ee.id into v_id
   from public.event_evidence ee
   where ee.source_name = p_source_name
-    and ee.source_event_id = p_source_event_id;
+    and ee.source_event_id = p_source_event_id
+    and ee.source_revision = p_source_revision;
 
   return query select v_id, false;
 end;
 $$;
 
-revoke all on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb) from public, anon, authenticated;
+revoke all on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb, text, uuid) from public, anon, authenticated;
 grant execute on function public.ingest_external_event_evidence(text, text, text, double precision, double precision, text, timestamptz, jsonb) to service_role;
