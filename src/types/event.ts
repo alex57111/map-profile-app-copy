@@ -23,6 +23,8 @@ export interface RoadEvent {
   endLat?: number
   endLng?: number
   zoneLimitKmh?: number
+  /** Stable key reused when retrying the same create request. */
+  clientRequestId?: string
 }
 
 export interface EventTypeConfig {
