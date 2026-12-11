@@ -2,7 +2,7 @@
 import { db, supabase } from "../../supabase"
 import { Sentry } from "../../sentry"
 import type { EventsAdapter } from "../interface"
-import { createRequestId } from "../idempotency"
+import { createRequestId } from "../../idempotency"
 import type { RoadEvent, CreateEventPayload, VoteValue } from "../../../types/event"
 import { applyChange, purgeExpired, type EventRow, type RtPayload } from "../../eventsMerge"
 
