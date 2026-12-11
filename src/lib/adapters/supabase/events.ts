@@ -60,7 +60,7 @@ export const supabaseEventsAdapter: EventsAdapter = {
   },
   async confirmEventRelevant(eventId: string): Promise<void> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error } = await (db as any).rpc("confirm_event_relevant", { p_event_id: eventId })
+    const { error } = await (db as any).rpc("confirm_event_relevant", { p_event_id: eventId, p_observed_at: new Date().toISOString() })
     if (error) throw new Error(String(error.message))
   },
   subscribeToEvents(onUpdate: (events: RoadEvent[]) => void): () => void {
