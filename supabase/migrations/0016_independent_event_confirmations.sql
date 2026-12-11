@@ -28,13 +28,11 @@ revoke all on public.event_confirmation_history from public, anon, authenticated
 -- Backfill the current independent-confirmation snapshot. The author is excluded.
 update public.road_events re
 set independent_confirmations = (
-      select count(*)::integer
-      from public.event_confirms ec
+      select count(*)::integer from public.event_confirms ec
       where ec.event_id = re.id and ec.user_id <> re.author_id
     ),
     last_independent_confirmed_at = (
-      select max(ec.confirmed_at)
-      from public.event_confirms ec
+      select max(ec.confirmed_at) from public.event_confirms ec
       where ec.event_id = re.id and ec.user_id <> re.author_id
     );
 
@@ -46,7 +44,20 @@ from public.event_confirms ec
 join public.road_events re on re.id = ec.event_id and re.author_id <> ec.user_id
 left join public.profiles p on p.id = ec.user_id;
 
+-- Backward-compatible wrapper for existing one-argument clients.
 create or replace function public.confirm_event_relevant(p_event_id uuid)
+returns public.road_events
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  return public.confirm_event_relevant(p_event_id, now());
+end;
+$$;
+
+-- New clients pass the local observation time; the database records receipt time separately.
+create or replace function public.confirm_event_relevant(p_event_id uuid, p_observed_at timestamptz)
 returns public.road_events
 language plpgsql
 security definer
@@ -61,22 +72,18 @@ declare
   v_is_admin boolean;
   v_confirm_count integer;
   v_last_independent timestamptz;
+  v_observed_at timestamptz;
 begin
   perform public.assert_real_user();
 
-  select * into v_event
-  from public.road_events
-  where id = p_event_id
-  for update;
-
+  select * into v_event from public.road_events where id = p_event_id for update;
   if not found then raise exception 'Event not found'; end if;
 
   select coalesce(is_admin, false) into v_is_admin
   from public.profiles where id = auth.uid();
 
   select confirmed_at into v_last
-  from public.event_confirms
-  where event_id = p_event_id and user_id = auth.uid();
+  from public.event_confirms where event_id = p_event_id and user_id = auth.uid();
 
   -- Non-admin repeats within the existing 10-minute window are a no-op.
   if not coalesce(v_is_admin, false)
@@ -85,9 +92,17 @@ begin
     return v_event;
   end if;
 
-  -- The event author may refresh its TTL, but is never counted as an independent driver.
-  -- An admin may retain the existing TTL-refresh ability; a repeat within 10 minutes
-  -- does not rewrite the trust timestamp or increase the independent count.
+  -- Client clock is advisory only. Reject extreme skew by falling back to server time.
+  v_observed_at := p_observed_at;
+  if v_observed_at is null
+     or v_observed_at < now() - interval '10 minutes'
+     or v_observed_at > now() + interval '2 minutes' then
+    v_observed_at := now();
+  end if;
+
+  -- The author may refresh TTL, but is never counted as an independent driver.
+  -- An admin retains TTL-refresh ability; a repeat within 10 minutes does not
+  -- rewrite trust time or increase the independent count.
   if v_event.author_id <> auth.uid()
      and (v_last is null or v_last <= now() - interval '10 minutes') then
     insert into public.event_confirms (event_id, user_id, confirmed_at)
@@ -95,7 +110,7 @@ begin
     on conflict (event_id, user_id) do update set confirmed_at = excluded.confirmed_at;
 
     insert into public.event_confirmation_history (event_id, user_id, observed_at, received_at, is_admin)
-    values (p_event_id, auth.uid(), now(), now(), coalesce(v_is_admin, false));
+    values (p_event_id, auth.uid(), v_observed_at, now(), coalesce(v_is_admin, false));
   end if;
 
   select count(*)::integer, max(confirmed_at)
@@ -127,3 +142,4 @@ end;
 $$;
 
 grant execute on function public.confirm_event_relevant(uuid) to authenticated;
+grant execute on function public.confirm_event_relevant(uuid, timestamptz) to authenticated;
