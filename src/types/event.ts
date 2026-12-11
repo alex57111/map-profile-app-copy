@@ -61,6 +61,10 @@ export interface CreateEventPayload {
   zoneLimitKmh?: number
   /** Stable key reused when retrying the same create request. */
   clientRequestId?: string
+  /** Number of distinct non-author driver confirmations. */
+  independentConfirmations?: number
+  /** Server time of the latest distinct driver confirmation. */
+  lastIndependentConfirmedAt?: string
 }
 
 // Пункт 4 топ-5 (протухание камер): камера (ttlMins: null) никогда не
